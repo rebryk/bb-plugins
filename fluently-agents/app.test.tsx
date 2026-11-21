@@ -27,11 +27,12 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function mount(overrides: {
+  subPath?: string;
   board?: () => typeof boardData | Promise<typeof boardData>;
   openAgent?: (input: { agentId: string }) => { threadId: string } | Promise<{ threadId: string }>;
   completeTask?: (input: { taskId: string }) => null | Promise<null>;
 } = {}) {
-  return renderSlot<{ subPath: string }, typeof rpcContract>(app.navPanels[0]!, { subPath: '' }, {
+  return renderSlot<{ subPath: string }, typeof rpcContract>(app.navPanels[0]!, { subPath: overrides.subPath ?? '' }, {
     pluginId: 'fluently-agents', experimental_rpcContract: rpcContract,
     rpc: {
       board: overrides.board ?? (() => structuredClone(boardData)),
@@ -49,6 +50,18 @@ async function selectReview(slot: ReturnType<typeof mount>) {
 }
 
 describe('Agents board interactions', () => {
+  it('loads a task route and preserves coordinator choice until navigation', async () => {
+    const slot = mount({ subPath: 'task/review' });
+    await waitFor(() => expect(slot.getByTestId('agents-chat').getAttribute('data-thread-id')).toBe('task-thread'));
+    fireEvent.click(slot.getByRole('button', { name: 'Chat with General' }));
+    await waitFor(() => expect(slot.getByTestId('agents-chat').getAttribute('data-thread-id')).toBe('general-thread'));
+    const Page = app.navPanels[0]!.component;
+    slot.lifecycle.rerender(<Page subPath="task/running" />);
+    await waitFor(() => expect(slot.getByTestId('agents-chat').getAttribute('data-thread-id')).toBe('running-thread'));
+    slot.lifecycle.rerender(<Page subPath="" />);
+    await waitFor(() => expect(slot.getByTestId('agents-chat').getAttribute('data-thread-id')).toBe('general-thread'));
+  });
+
   it('keeps native chrome unchanged through mount, task navigation and unmount', async () => {
     const shell = document.createElement('div');
     shell.innerHTML = '<aside data-side="left" data-state="expanded">Native sidebar</aside><header>Native menu</header><aside data-testid="right-panel" style="width: 300px">Native panel</aside>';
@@ -411,5 +424,25 @@ describe('Agents board interactions', () => {
     expect(handle.getAttribute('aria-valuenow')).toBe('280');
     fireEvent.keyDown(handle, { key: 'End' });
     expect(Number(handle.getAttribute('aria-valuenow'))).toBeLessThanOrEqual(window.innerWidth - 300);
+  });
+});
+
+describe('independent route regression audit', () => {
+  it('cancels a pending coordinator voice open on external task navigation', async () => {
+    let finish!: (result: { threadId: string }) => void;
+    const slot = mount({ board: () => ({ ...boardData, agents: [{ ...general, threadId: null }] }), openAgent: () => new Promise(resolve => { finish = resolve; }) });
+    await slot.findByRole('button', { name: 'Chat with General' });
+    const Page = app.navPanels[0]!.component; slot.rerender(<Page subPath="task/review" />);
+    expect(slot.getByTestId('agents-chat').getAttribute('data-thread-id')).toBe('task-thread');
+    await act(async () => finish({ threadId: 'general-thread' }));
+    expect(slot.getByTestId('agents-chat').getAttribute('data-thread-id')).toBe('task-thread');
+  });
+  it('keeps a reloaded inbox task in the inbox completion sequence', async () => {
+    const nextTask = { ...reviewTask, id: 'next', title: 'Review landing', threadId: 'next-thread', pendingWorkers: [] };
+    const slot = mount({ board: () => ({ ...boardData, tasks: [reviewTask, nextTask, runningTask] }) });
+    await slot.findByTestId('agents-chat');
+    const Page = app.navPanels[0]!.component; slot.rerender(<Page subPath="task/review" />);
+    fireEvent.click(slot.getByRole('button', { name: 'Mark task done' }));
+    await waitFor(() => expect(slot.getByTestId('agents-chat').getAttribute('data-thread-id')).toBe('next-thread'));
   });
 });

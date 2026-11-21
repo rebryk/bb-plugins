@@ -1,9 +1,11 @@
+import { MobileTaskHeader, taskFromPath } from './mobile-header';
+import type { PluginNavPanelProps } from '@get-bb/plugin-sdk/app';
 import { openExternalWebLink } from './external-links';
 import { avatarColors } from './avatar-colors';
 import { countDescription } from './counts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent } from 'react';
-import { definePluginApp, experimental_Icon as Icon, ThreadChat, UrlLink, useRealtime, useRpc } from '@get-bb/plugin-sdk/app';
+import { definePluginApp, experimental_Icon as Icon, ThreadChat, UrlLink, useRealtime, useRpc, useBbNavigate } from '@get-bb/plugin-sdk/app';
 import { CHANGED, type Agent, type Task, type rpcContract } from './shared';
 import './styles.css';
 import { Chat } from './chat';
@@ -32,7 +34,8 @@ function Avatar({ agent }: { agent: Agent }) {
 
 type Menu = { kind: 'agent'; agent: Agent; left: number; bottom: number } | { kind: 'mode'; left: number; bottom: number } | { kind: 'snooze' };
 type Board = { agents: Agent[]; tasks: Task[]; runningAgents: number | null };
-function AgentsPage() {
+function AgentsPage({ subPath }: PluginNavPanelProps) {
+  const navigate = useBbNavigate();
   const rpc = useRpc<typeof rpcContract>();
   const root = useRef<HTMLDivElement>(null);
   const [board, setBoard] = useState<Board | null>(null);
@@ -55,8 +58,12 @@ function AgentsPage() {
     });
     observer.observe(element); return () => observer.disconnect();
   }, []);
-  const [status, setStatus] = useState<'running' | 'review'>('running');
-  const [taskId, setTaskId] = useState<string | null>(null);
+  const [taskId, setTaskId] = useState<string | null>(() => taskFromPath(subPath));
+  useEffect(() => {
+    const id = taskFromPath(subPath);
+    openingSequence.current++; setOpening(false);
+    setTaskId(id); setTaskTarget(!!id); setWorkerThread(null); setMenu(null);
+  }, [subPath]);
   const [selectedAgent, setSelectedAgent] = useState(() => readPreference(AGENT_KEY, ''));
   const [agentThreads, setAgentThreads] = useState<Record<string, string>>({});
   const attemptedAgents = useRef(new Set<string>());
@@ -78,8 +85,8 @@ function AgentsPage() {
   const fetchSequence = useRef(0);
   const fetching = useRef(false);
   const refreshPending = useRef(false);
-  const navigation = useRef({ taskId, status, taskTarget, selectedAgent });
-  navigation.current = { taskId, status, taskTarget, selectedAgent };
+  const navigation = useRef({ taskId, taskTarget, selectedAgent });
+  navigation.current = { taskId, taskTarget, selectedAgent };
   const report = useCallback((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)), []);
   const refresh = useCallback(function refreshBoard() {
     if (fetching.current) { refreshPending.current = true; return; }
@@ -174,17 +181,16 @@ function AgentsPage() {
     setMenu(kind === 'agent' && next ? { kind, agent: next, ...position } : { kind: 'mode', ...position });
   };
   const openTask = (next: Task) => {
-    setStatus(next.state === 'needs-you' ? 'review' : 'running');
-    openingSequence.current++; setOpening(false); setTaskTarget(true); setTaskId(next.id); setWorkerThread(null); setMenu(null);
+    openingSequence.current++; setOpening(false); setTaskTarget(true); setTaskId(next.id); navigate.toPluginPanel('board', { subPath: `task/${next.id}` }); setWorkerThread(null); setMenu(null);
   };
-  const returnHome = () => { openingSequence.current++; setOpening(false); setTaskTarget(false); setTaskId(null); setWorkerThread(null); setMenu(null); };
+  const returnHome = () => { openingSequence.current++; setOpening(false); setTaskTarget(false); setTaskId(null); navigate.toPluginPanel('board'); setWorkerThread(null); setMenu(null); };
   const act = async (operation: () => Promise<unknown>, closeTask = false) => {
-    const origin = { taskId, status, taskTarget, selectedAgent };
+    const origin = { taskId, taskTarget, selectedAgent };
     setBusy(true); setMenu(null);
     try {
       await operation();
-      if (closeTask && navigation.current.taskId === origin.taskId && navigation.current.status === origin.status && navigation.current.taskTarget === origin.taskTarget && navigation.current.selectedAgent === origin.selectedAgent) {
-        const next = (origin.status === 'review' ? needs : running).find(item => item.id !== origin.taskId);
+      if (closeTask && navigation.current.taskId === origin.taskId && navigation.current.taskTarget === origin.taskTarget && navigation.current.selectedAgent === origin.selectedAgent) {
+        const next = (task?.state === 'needs-you' ? needs : running).find(item => item.id !== origin.taskId);
         if (next) openTask(next); else returnHome();
       }
       refresh();
@@ -273,5 +279,5 @@ function AgentsPage() {
 }
 
 export default definePluginApp(app => {
-  app.slots.navPanel({ id: 'board', title: 'Agents', icon: 'GridView', path: 'board', component: AgentsPage });
+  app.slots.navPanel({ id: 'board', title: 'Agents', icon: 'GridView', path: 'board', component: AgentsPage, headerContent: MobileTaskHeader });
 });

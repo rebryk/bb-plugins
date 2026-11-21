@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.27
+
+- Move phone Snooze and Mark done actions into the native BB header.
+- Remove the extra phone Board/count bar and recover conversation space.
+- Keep task actions scoped to each pane through supported task routes.
+
 ## 0.1.26
 
 - Use 16px composer and agent-name text on narrow or touch devices to avoid
