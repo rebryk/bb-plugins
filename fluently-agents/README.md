@@ -125,6 +125,14 @@ All threads retain global BB memory and the memory of their selected project.
 Memory does not copy another thread's live context: agents must pass a brief
 with decisions, acceptance criteria and relevant memory references.
 
+Before assigning work or answering about project progress and decisions,
+coordinators are instructed to inspect relevant tasks, including archived and
+snoozed work, and read their conversations for new decisions and results.
+Task chats remain direct. Closing a task does not send a summary to the
+coordinator; this is an on-demand prompt policy, not an automatic context
+synchronization service. Archived or done status alone does not prove that
+work succeeded or that the user accepted it.
+
 Role instructions request substantial independent work in parallel at every
 level. One shared recursive worker budget prevents a task from multiplying
 without a bound. Change **Concurrent workers per task** in the plugin's BB

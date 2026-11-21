@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.29
+
+- Instruct coordinators to check relevant task conversations before assigning
+  work or answering about project progress, including decisions made directly
+  in archived or snoozed task chats. Keep reads targeted and chats direct.
+
 ## 0.1.28
 
 - Keep mobile agent and worker selection from opening the text keyboard;
