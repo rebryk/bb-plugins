@@ -18,7 +18,10 @@ export function VoiceIndicator({ recording, level }: { recording: boolean; level
       document.removeEventListener('visibilitychange', update);
     };
   }, []);
-  return <VoiceRing className="fa-voice-ring" type="ring" size={32}
+  // Double the backing surface, retaining the 32px ring radius and stroke.
+  // The library paints bloom inside its canvas; overflow CSS cannot unclip it.
+  return <VoiceRing className="fa-voice-ring" type="ring" size={64}
+    opts={{ radius: 0.28, lineW: 1.85 * Math.SQRT1_2 }}
     state={recording ? 'listening' : 'processing'} level={level}
     theme="auto" paused={paused} aria-hidden="true" data-license={license} />;
 }

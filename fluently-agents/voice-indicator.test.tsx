@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('uses the existing recorder level and fixed ring geometry without another audio source', () => {
   const view = render(<VoiceIndicator recording level={0.7} />);
-  expect(calls.props).toMatchObject({ type: 'ring', size: 32, state: 'listening', level: 0.7, theme: 'auto', 'aria-hidden': 'true' });
+  expect(calls.props).toMatchObject({ type: 'ring', size: 64, opts: { radius: 0.28, lineW: 1.85 * Math.SQRT1_2 }, state: 'listening', level: 0.7, theme: 'auto', 'aria-hidden': 'true' });
   expect(calls.props?.stream).toBeUndefined();
   expect(calls.props?.analyser).toBeUndefined();
   view.rerender(<VoiceIndicator recording level={0.1} />);

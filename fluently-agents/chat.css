@@ -63,7 +63,8 @@
 .fa-app .fa-image-dialog > img { display: block; width: auto; height: auto; max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); object-fit: contain; border-radius: 8px; }
 
 .fa-app .fa-compose-actions .fa-recording { background: transparent; }
-.fa-app .fa-voice-ring { flex: none; pointer-events: none; }
+.fa-app .fa-voice-button { position: relative; }
+.fa-app .fa-voice-ring { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); flex: none; pointer-events: none; }
 
 /* Native processing indicator, outside message/plugin content. */
 .fa-app .fa-native-transcript > div > div > div > div > .min-h-7 { padding: 0; margin-top: 0; min-height: 18px; font-size: 11px; line-height: 18px; }

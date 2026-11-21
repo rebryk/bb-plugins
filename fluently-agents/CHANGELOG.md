@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.28
+
+- Keep mobile agent and worker selection from opening the text keyboard;
+  consume explicit focus requests so they cannot replay after chat remounts.
+- Align phone Inbox/Running labels and counts, with equal highlight insets.
+- Match the phone canvas to BB’s safe-area background without removing its inset.
+- Give VoiceRing bloom room to fade inside a larger canvas, keeping the
+  existing ring size, microphone button, and recorder.
+
 ## 0.1.27
 
 - Move phone Snooze and Mark done actions into the native BB header.

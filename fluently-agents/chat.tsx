@@ -8,7 +8,7 @@ type Attachment = Awaited<ReturnType<Sdk['projects']['attachments']['upload']>>;
 type Thread = Awaited<ReturnType<Sdk['threads']['get']>>;
 type Interactions = Awaited<ReturnType<Sdk['threads']['interactions']['list']>>;
 type Queue = Awaited<ReturnType<Sdk['threads']['queuedMessages']['list']>>;
-export interface ChatProps { threadId: string; placeholder?: string; focusRequest?: number; voiceRequest?: number; onVoiceRequestHandled?(nonce: number): void; onVoiceState?(value: { state: VoiceState; level: number }): void; composerAgents?: ReactNode; onVoiceContextMenu?(event: MouseEvent<HTMLButtonElement>): void; className?: string; }
+export interface ChatProps { threadId: string; placeholder?: string; focusRequest?: number; onFocusRequestHandled?(nonce: number): void; voiceRequest?: number; onVoiceRequestHandled?(nonce: number): void; onVoiceState?(value: { state: VoiceState; level: number }): void; composerAgents?: ReactNode; onVoiceContextMenu?(event: MouseEvent<HTMLButtonElement>): void; className?: string; }
 function RetryIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 3v7h7" /></svg>; }
 type Draft = { text: string; attachments: Attachment[] };
 export function removeSubmittedDraft(current: Draft, submitted: Draft): Draft {
@@ -57,7 +57,7 @@ function draftFor(id: string): { text: string; attachments: Attachment[] } {
   try { const item = JSON.parse(localStorage.getItem(`fluently-agents.draft.${id}`) || '{}'); return { text: typeof item.text === 'string' ? item.text : '', attachments: Array.isArray(item.attachments) ? item.attachments.filter((file: Attachment) => file && typeof file.path === 'string' && (file.type === 'localFile' || file.type === 'localImage')) : [] }; } catch { return { text: '', attachments: [] }; }
 }
 export function Chat(props: ChatProps) { return <ChatSession key={props.threadId} {...props} />; }
-function ChatSession({ threadId, placeholder = 'Message…', focusRequest, voiceRequest, onVoiceState, onVoiceRequestHandled, composerAgents, onVoiceContextMenu, className = '' }: ChatProps) {
+function ChatSession({ threadId, placeholder = 'Message…', focusRequest, onFocusRequestHandled, voiceRequest, onVoiceState, onVoiceRequestHandled, composerAgents, onVoiceContextMenu, className = '' }: ChatProps) {
   const sdk = useSdk();
   const [draft, setDraft] = useState(() => draftFor(threadId));
   const [thread, setThread] = useState<Thread | null>(null);
@@ -105,8 +105,11 @@ function ChatSession({ threadId, placeholder = 'Message…', focusRequest, voice
   useEffect(() => {
     if (focusRequest === lastFocus.current) return;
     lastFocus.current = focusRequest;
-    if (focusRequest && !voiceRequest) input.current?.focus();
-  }, [focusRequest, voiceRequest]);
+    if (focusRequest) {
+      if (!voiceRequest) input.current?.focus();
+      onFocusRequestHandled?.(focusRequest);
+    }
+  }, [focusRequest, voiceRequest, onFocusRequestHandled]);
   useEffect(() => { try { localStorage.setItem(`fluently-agents.draft.${threadId}`, JSON.stringify(draft)); } catch { /* The draft remains available in memory. */ } }, [draft, threadId]);
   const refresh = useCallback(async () => {
     const sequence = ++refreshSequence.current;

@@ -446,3 +446,20 @@ describe('independent route regression audit', () => {
     await waitFor(() => expect(slot.getByTestId('agents-chat').getAttribute('data-thread-id')).toBe('next-thread'));
   });
 });
+
+it.each(['narrow', 'coarse'])('does not request text focus for %s conversation selection, including late opens', async device => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes(device === 'narrow' ? 'max-width: 767px' : 'pointer: coarse'), addEventListener() {}, removeEventListener() {} }));
+  let finish!: (value: { threadId: string }) => void;
+  const slot = mount({ subPath: 'task/review', board: () => ({ ...boardData, agents: [{ ...general, threadId: null }] }), openAgent: () => new Promise(resolve => { finish = resolve; }) });
+  await slot.findByTestId('agents-chat');
+  fireEvent.click(slot.getByRole('button', { name: 'Chat with General' }));
+  await waitFor(() => expect(finish).toBeTypeOf('function'));
+  await act(async () => finish({ threadId: 'new-general' }));
+  expect(slot.getByTestId('agents-chat').getAttribute('data-focus-request')).toBe('0');
+  fireEvent.click(slot.getByRole('button', { name: 'Chat with task worker' }));
+  expect(slot.getByTestId('agents-chat').getAttribute('data-focus-request')).toBe('0');
+  fireEvent.keyDown(window, { key: 'n' });
+  expect(Number(slot.getByTestId('agents-chat').getAttribute('data-focus-request'))).toBeGreaterThan(0);
+  fireEvent.click(slot.getByRole('button', { name: 'Chat with General' }));
+  expect(slot.getByTestId('agents-chat').getAttribute('data-focus-request')).toBe('0');
+});

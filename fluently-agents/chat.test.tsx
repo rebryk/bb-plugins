@@ -368,3 +368,17 @@ describe('Custom conversation', () => {
     expect(document.activeElement).not.toBe(slot.getByRole('textbox'));
   });
 });
+
+it('acknowledges explicit text focus once so the parent can consume it before remount', async () => {
+  const handled = vi.fn();
+  const slot = mount({}, { focusRequest: 4, onFocusRequestHandled: handled }); await ready(slot);
+  expect(document.activeElement).toBe(slot.getByRole('textbox'));
+  expect(handled).toHaveBeenCalledExactlyOnceWith(4);
+  slot.rerender(<Chat threadId="thread-a" focusRequest={0} onFocusRequestHandled={handled} />);
+  slot.rerender(<Chat threadId="thread-b" focusRequest={0} onFocusRequestHandled={handled} />);
+  expect(document.activeElement).not.toBe(slot.getByRole('textbox'));
+  expect(handled).toHaveBeenCalledTimes(1);
+  slot.rerender(<Chat threadId="thread-b" focusRequest={5} onFocusRequestHandled={handled} />);
+  expect(document.activeElement).toBe(slot.getByRole('textbox'));
+  expect(handled).toHaveBeenLastCalledWith(5);
+});

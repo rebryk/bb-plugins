@@ -12,6 +12,7 @@ import { Chat } from './chat';
 
 const WIDTH_KEY = 'fluently-agents.sidebar-width';
 const clampWidth = (width: number, viewport: number) => Math.max(280, Math.min(Number.isFinite(width) ? width : 440, 720, Math.max(280, viewport - 300)));
+const selectionFocus = () => !window.matchMedia?.('(max-width: 767px), (pointer: coarse)').matches;
 const AGENT_KEY = 'fluently-agents.selected-agent';
 function readPreference(key: string, fallback: string) {
   try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
@@ -70,6 +71,7 @@ function AgentsPage({ subPath }: PluginNavPanelProps) {
   const pendingOpens = useRef(new Map<string, Promise<{ threadId: string }>>());
   const [workerThread, setWorkerThread] = useState<string | null>(null);
   const [focus, setFocus] = useState(0);
+  const onFocusRequestHandled = useCallback((nonce: number) => setFocus(previous => previous === nonce ? 0 : previous), []);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [renaming, setRenaming] = useState<Agent | null>(null);
   const [name, setName] = useState('');
@@ -122,6 +124,7 @@ function AgentsPage({ subPath }: PluginNavPanelProps) {
     const existing = agentThreads[next.id] ?? next.threadId;
     attemptedAgents.current.add(next.id);
     setOpening(!existing); setWorkerThread(null);
+    if (!focusComposer) setFocus(0);
     if (existing && focusComposer) setFocus(value => value + 1);
     try {
       let pending = pendingOpens.current.get(next.id);
@@ -203,8 +206,8 @@ function AgentsPage({ subPath }: PluginNavPanelProps) {
     setRenaming(null);
   });
   const agentSelector = <div className="fa-avatars" aria-label="Conversation target">
-    {task && <button type="button" className={`fa-avatar${taskTarget ? ' fa-selected' : ''}`} style={avatarColors(task.title)} title="Task worker" aria-label="Chat with task worker" aria-pressed={taskTarget} onClick={() => { openingSequence.current++; setOpening(false); setTaskTarget(true); setFocus(value => value + 1); }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 4h8M12 2v2M6 8h12a2 2 0 0 1 2 2v9H4v-9a2 2 0 0 1 2-2M8 12h.01M16 12h.01M9 16h6M2 12v4M22 12v4" /></svg></button>}
-    {board?.agents.map(item => <button type="button" className={`fa-avatar${(!task || !taskTarget) && agent?.id === item.id ? ' fa-selected' : ''}`} key={item.id} style={avatarColors(item.name)} title={item.name} aria-label={`Chat with ${item.name}`} aria-pressed={(!task || !taskTarget) && agent?.id === item.id} onContextMenu={event => showMenu(event, 'agent', item)} onClick={() => void openAgent(item, true)}><Avatar agent={item} /></button>)}
+    {task && <button type="button" className={`fa-avatar${taskTarget ? ' fa-selected' : ''}`} style={avatarColors(task.title)} title="Task worker" aria-label="Chat with task worker" aria-pressed={taskTarget} onClick={() => { openingSequence.current++; setOpening(false); setTaskTarget(true); setFocus(value => selectionFocus() ? value + 1 : 0); }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 4h8M12 2v2M6 8h12a2 2 0 0 1 2 2v9H4v-9a2 2 0 0 1 2-2M8 12h.01M16 12h.01M9 16h6M2 12v4M22 12v4" /></svg></button>}
+    {board?.agents.map(item => <button type="button" className={`fa-avatar${(!task || !taskTarget) && agent?.id === item.id ? ' fa-selected' : ''}`} key={item.id} style={avatarColors(item.name)} title={item.name} aria-label={`Chat with ${item.name}`} aria-pressed={(!task || !taskTarget) && agent?.id === item.id} onContextMenu={event => showMenu(event, 'agent', item)} onClick={() => void openAgent(item, selectionFocus())}><Avatar agent={item} /></button>)}
   </div>;
 
   return <div className="fa-app" onClickCapture={openExternalWebLink} ref={root} style={{ '--fa-sidebar-width': `${sidebarWidth}px` } as CSSProperties}>
@@ -243,9 +246,9 @@ function AgentsPage({ subPath }: PluginNavPanelProps) {
       </section>
       <section className="fa-chat" aria-label="Chat">
         {task && task.pendingWorkers.length > 0 && <div className="fa-worker-actions">
-          {task.pendingWorkers.map(worker => <button key={worker.threadId} onClick={() => { setWorkerThread(worker.threadId); setFocus(value => value + 1); }}><i className="fa-dot fa-amber" />{worker.title}<Icon name="ArrowRight" /></button>)}
+          {task.pendingWorkers.map(worker => <button key={worker.threadId} onClick={() => { setWorkerThread(worker.threadId); setFocus(value => selectionFocus() ? value + 1 : 0); }}><i className="fa-dot fa-amber" />{worker.title}<Icon name="ArrowRight" /></button>)}
         </div>}
-        {opening ? <div className="fa-chat-empty" role="status">Opening conversation…{agentSelector}</div> : threadId ? <Chat key={threadId} threadId={threadId} focusRequest={focus} voiceRequest={voiceRequest.threadId === threadId ? voiceRequest.nonce : 0} composerAgents={agentSelector} placeholder={task && taskTarget ? 'Message worker…' : `Message ${agent?.name ?? 'agent'}…`} onVoiceContextMenu={event => showMenu(event, 'mode')} onVoiceRequestHandled={onVoiceRequestHandled} className="fa-native-chat" /> : <div className="fa-chat-empty">{task ? 'The task conversation is being created.' : agent ? <button onClick={() => void openAgent(agent, true)}>Open {agent.name} conversation</button> : 'Create an agent in the plugin settings.'}{agentSelector}</div>}
+        {opening ? <div className="fa-chat-empty" role="status">Opening conversation…{agentSelector}</div> : threadId ? <Chat key={threadId} threadId={threadId} focusRequest={focus} onFocusRequestHandled={onFocusRequestHandled} voiceRequest={voiceRequest.threadId === threadId ? voiceRequest.nonce : 0} composerAgents={agentSelector} placeholder={task && taskTarget ? 'Message worker…' : `Message ${agent?.name ?? 'agent'}…`} onVoiceContextMenu={event => showMenu(event, 'mode')} onVoiceRequestHandled={onVoiceRequestHandled} className="fa-native-chat" /> : <div className="fa-chat-empty">{task ? 'The task conversation is being created.' : agent ? <button onClick={() => void openAgent(agent, selectionFocus())}>Open {agent.name} conversation</button> : 'Create an agent in the plugin settings.'}{agentSelector}</div>}
       </section>
     </aside>
 
