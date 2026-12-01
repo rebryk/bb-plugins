@@ -255,19 +255,22 @@ function unsnooze(rpc: SnoozeRpc, threadId: string) {
 
 function TimeItem(props: {
   title: string;
-  until: number;
+  /** Null for Someday. */
+  until: number | null;
   now: number;
+  keywords?: string[];
   onSelect: () => void;
 }) {
   return (
     <CommandItem
       value={props.title}
+      keywords={props.keywords}
       onSelect={props.onSelect}
       className="min-h-8"
     >
       <span className="truncate">{props.title}</span>
       <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-        {fmtWhen(props.until, props.now)}
+        {props.until === null ? "No date" : fmtWhen(props.until, props.now)}
       </span>
     </CommandItem>
   );
@@ -276,7 +279,8 @@ function TimeItem(props: {
 function Picker(props: {
   snoozed: boolean;
   last: Choice | null;
-  onSnooze: (until: number, choice: Choice) => void;
+  /** Someday passes no time and no choice, so Last used stays as it was. */
+  onSnooze: (until: number | null, choice: Choice | null) => void;
   onUnsnooze: () => void;
 }) {
   const { snoozed, last, onSnooze, onUnsnooze } = props;
@@ -347,6 +351,13 @@ function Picker(props: {
             onSelect={() => onSnooze(row.until, { kind: "preset", id: row.id })}
           />
         ))}
+        <TimeItem
+          title="Someday"
+          until={null}
+          now={now}
+          keywords={["forever"]}
+          onSelect={() => onSnooze(null, null)}
+        />
       </CommandList>
     </>
   );
@@ -501,7 +512,11 @@ function SnoozeDialogs() {
     if (!on && open) closeDialog();
   }, [on, open]);
 
-  async function snooze(threadId: string, until: number, choice: Choice) {
+  async function snooze(
+    threadId: string,
+    until: number | null,
+    choice: Choice | null,
+  ) {
     closeDialog();
     const wasOpen = context.threadId === threadId;
     // Read the order before the thread leaves the sidebar.
@@ -525,7 +540,11 @@ function SnoozeDialogs() {
           const undo =
             previous === null
               ? rpc.call("unsnooze", { threadId })
-              : rpc.call("snooze", { threadId, until: previous, choice: null });
+              : rpc.call("snooze", {
+                  threadId,
+                  until: previous.until,
+                  choice: null,
+                });
           undo.then(
             () => {
               if (wasOpen) navigate.toThread(threadId);
@@ -575,11 +594,11 @@ function MoonButton({ threadId }: PluginThreadHeaderActionProps) {
   const { snoozes } = useSnoozes();
   const on = useSnoozeOn();
   if (!on) return null;
-  const until = snoozes.find((row) => row.threadId === threadId)?.until;
+  const row = snoozes.find((row) => row.threadId === threadId);
   const label =
-    until === undefined
+    row === undefined
       ? "Snooze thread"
-      : `Snoozed until ${fmtUntil(until, Date.now())}`;
+      : `Snoozed until ${fmtUntil(row.until, Date.now())}`;
   return (
     <button
       type="button"
@@ -589,7 +608,7 @@ function MoonButton({ threadId }: PluginThreadHeaderActionProps) {
       className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-[color:var(--subtle-foreground)] transition-colors duration-150 hover:bg-[var(--state-hover)] hover:text-muted-foreground hover:duration-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:size-9"
     >
       <Icon
-        name={until === undefined ? MOON : MOON_FILLED}
+        name={row === undefined ? MOON : MOON_FILLED}
         className="size-4 max-md:pointer-coarse:size-5"
         aria-hidden
       />
@@ -609,8 +628,7 @@ export default function registerSnooze(app: PluginAppBuilder) {
     useData: useMenuData,
     item: ({ thread, data }) => {
       if (!data.on || thread.archivedAt !== null) return null;
-      const until = data.until.get(thread.id);
-      if (until === undefined) {
+      if (!data.until.has(thread.id)) {
         return {
           label: "Snooze",
           icon: MOON,
@@ -619,7 +637,7 @@ export default function registerSnooze(app: PluginAppBuilder) {
       }
       return {
         label: "Unsnooze",
-        detail: `Until ${fmtUntil(until, Date.now())}`,
+        detail: `Until ${fmtUntil(data.until.get(thread.id)!, Date.now())}`,
         icon: MOON_FILLED,
         run: () => data.unsnooze(thread.id),
       };

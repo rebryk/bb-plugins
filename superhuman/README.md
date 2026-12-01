@@ -7,9 +7,9 @@ Superhuman-style speed for BB:
   keyboard layout.
 - **Universal Search.** Find commands, threads, and snoozed threads using both
   the typed query and its English/Russian keyboard equivalent.
-- **Snooze.** Hide a thread until a time you pick or until its agent needs you,
-  from the moon in its header or any thread menu; **Show snoozed threads** lists
-  them.
+- **Snooze.** Hide a thread until a time you pick, or **Someday** with no time,
+  from the moon in its header or any thread menu; it comes back sooner when its
+  agent needs you. **Show snoozed threads** lists them.
 - **Archive Button.** Archive a thread from its header, next to Snooze.
 - **Search Actions.** Thread search lists archived threads too, and **⌘↵**
   unsnoozes a snoozed thread or unarchives an archived one instead of opening
@@ -42,6 +42,12 @@ position as well when the typed character has no binding. While a modifier's
 hints show, BB's own hints stay hidden. Snooze sits before Archive in every
 thread menu. To snooze from a sidebar row in one click, add it in the row
 menu's **Customize row actions**.
+
+A thread snoozed until **Someday** stays hidden until its agent finishes a turn
+or needs an answer, or until you unsnooze it. Type "forever" to find it in the
+picker. A snoozed thread keeps its workspace, so it suits a thread you may
+return to: BB removes an archived thread's worktree five minutes after you
+archive it, with any uncommitted changes.
 
 On a phone, Mobile Layout moves BB's bars into cards at the bottom of the
 screen and the sidebar's navigation to its bottom, opens the sidebar and
