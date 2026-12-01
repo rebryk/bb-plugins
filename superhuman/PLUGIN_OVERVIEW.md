@@ -5,9 +5,9 @@ Superhuman-style speed for BB:
   keyboard layout.
 - **Universal Search.** Find commands, threads, and snoozed threads using both
   the typed query and its English/Russian keyboard equivalent.
-- **Snooze.** Hide a thread until a time you pick or until its agent needs you,
-  from the moon in its header or any thread menu; **Show snoozed threads** lists
-  them.
+- **Snooze.** Hide a thread until a time you pick, or **Someday** with no time,
+  from the moon in its header or any thread menu; it comes back sooner when its
+  agent needs you. **Show snoozed threads** lists them.
 - **Archive Button.** Archive a thread from its header, next to Snooze.
 - **Search Actions.** Thread search lists archived threads too, and **⌘↵**
   unsnoozes a snoozed thread or unarchives an archived one instead of opening

@@ -72,10 +72,14 @@ async function setup(threads = family()) {
   });
   await plugin(bb, settings);
 
-  const snooze = (threadId: string, until: number, choice: unknown = null) =>
+  const snooze = (
+    threadId: string,
+    until: number | null,
+    choice: unknown = null,
+  ) =>
     harness.behavior.callRpc("snooze", { threadId, until, choice }) as Promise<{
       title: string;
-      previous: number | null;
+      previous: { until: number | null } | null;
       hidden: string[];
     }>;
   const list = () =>
@@ -153,10 +157,19 @@ describe("snoozing", () => {
     const again = await snooze("a", NOW + 2 * HOUR);
     expect(again).toEqual({
       title: "Thread a",
-      previous: NOW + HOUR,
+      previous: { until: NOW + HOUR },
       hidden: ["a", "b", "c"],
     });
     expect((await list()).last).toEqual(text);
+    await harness.lifecycle.dispose();
+  });
+
+  it("returns a Someday snooze as the previous one with no time", async () => {
+    const { harness, snooze } = await setup();
+    await snooze("a", null);
+
+    const again = await snooze("a", NOW + HOUR);
+    expect(again.previous).toEqual({ until: null });
     await harness.lifecycle.dispose();
   });
 
@@ -167,6 +180,18 @@ describe("snoozing", () => {
 
     const { snoozes } = await list();
     expect(snoozes.map((row) => row.threadId)).toEqual(["x", "a"]);
+    await harness.lifecycle.dispose();
+  });
+
+  it("lists Someday snoozes last", async () => {
+    const { harness, snooze, list } = await setup();
+    await snooze("x", null);
+    await snooze("a", NOW + HOUR);
+
+    expect((await list()).snoozes).toEqual([
+      { threadId: "a", title: "Thread a", until: NOW + HOUR },
+      { threadId: "x", title: "Thread x", until: null },
+    ]);
     await harness.lifecycle.dispose();
   });
 
@@ -225,11 +250,15 @@ describe("snoozing", () => {
 });
 
 describe("waking on activity", () => {
-  it.each(["thread.idle", "thread.failed"] as const)(
-    "wakes the thread on %s",
-    async (event) => {
+  it.each([
+    ["thread.idle", NOW + HOUR],
+    ["thread.failed", NOW + HOUR],
+    ["thread.idle", null],
+  ] as const)(
+    "wakes the thread on %s, snoozed until %s",
+    async (event, until) => {
       const { harness, snooze, list, visibility, unread, emit } = await setup();
-      await snooze("a", NOW + HOUR);
+      await snooze("a", until);
       await emit(event, "x");
       expect((await list()).snoozes).toHaveLength(1);
 
@@ -300,6 +329,23 @@ describe("waking on time", () => {
     expect((await list()).snoozes).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(60_000);
     expect((await list()).snoozes).toEqual([]);
+    expect(unread()).toEqual(["a"]);
+    service.controller.abort();
+    await service.done;
+    await harness.lifecycle.dispose();
+  });
+
+  it("never wakes a Someday snooze", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(NOW);
+    const { harness, snooze, list, unread } = await setup();
+    await snooze("x", null);
+    await snooze("a", NOW + HOUR);
+    const service = harness.behavior.runService("snooze-wake");
+    await vi.advanceTimersByTimeAsync(0);
+
+    await vi.advanceTimersByTimeAsync(3 * HOUR);
+    expect((await list()).snoozes.map((row) => row.threadId)).toEqual(["x"]);
     expect(unread()).toEqual(["a"]);
     service.controller.abort();
     await service.done;

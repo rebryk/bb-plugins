@@ -24,7 +24,8 @@ const choiceSchema = z.discriminatedUnion("kind", [
 const snoozeSchema = z.object({
   threadId: z.string(),
   title: z.string(),
-  until: z.number(),
+  /** When the thread wakes; null for Someday, which has no time. */
+  until: z.number().nullable(),
 });
 
 export type Snooze = z.infer<typeof snoozeSchema>;
@@ -33,7 +34,7 @@ export const rpcContract = defineRpcContract({
   listSnoozes: {
     input: z.null(),
     output: z.object({
-      /** Soonest wake first. */
+      /** Soonest wake first, Someday last. */
       snoozes: z.array(snoozeSchema),
       last: choiceSchema.nullable(),
     }),
@@ -42,7 +43,8 @@ export const rpcContract = defineRpcContract({
     input: z
       .object({
         threadId: threadIdSchema,
-        until: z.number().int().positive(),
+        /** Null for Someday: only the agent or an unsnooze wakes it. */
+        until: z.number().int().positive().nullable(),
         /** Stored as Last used; null keeps the stored one. */
         choice: choiceSchema.nullable(),
       })
@@ -51,7 +53,7 @@ export const rpcContract = defineRpcContract({
       /** The thread's title, for the toast. */
       title: z.string(),
       /** When the thread was already snoozed, its previous wake time. */
-      previous: z.number().nullable(),
+      previous: z.object({ until: z.number().nullable() }).nullable(),
       /** Every thread the snooze hides: the thread and its descendants. */
       hidden: z.array(z.string()),
     }),
@@ -88,7 +90,7 @@ export const rpcContract = defineRpcContract({
 
 interface StoredSnooze {
   title: string;
-  until: number;
+  until: number | null;
   /** The threads the snooze hid, parents first. */
   hidden: string[];
 }
@@ -152,7 +154,7 @@ export default async function registerSnoozeServer(
 
   async function snooze(
     threadId: string,
-    until: number,
+    until: number | null,
     choice: Choice | null,
   ) {
     const thread = await threads.get({ threadId });
@@ -167,7 +169,11 @@ export default async function registerSnoozeServer(
     // Deepest first: BB lifts a visible child of a hidden thread to the top.
     for (const id of [...tree].reverse()) await setVisibility(id, "hidden");
     publishChange();
-    return { title, previous: previous?.until ?? null, hidden };
+    return {
+      title,
+      previous: previous === undefined ? null : { until: previous.until },
+      hidden,
+    };
   }
 
   async function wake(threadId: string, markUnread: boolean) {
@@ -209,7 +215,7 @@ export default async function registerSnoozeServer(
     async listSnoozes() {
       const snoozes = Object.entries(await load())
         .map(([threadId, { title, until }]) => ({ threadId, title, until }))
-        .sort((a, b) => a.until - b.until);
+        .sort((a, b) => (a.until ?? Infinity) - (b.until ?? Infinity));
       const last = await kv.get<Choice>("lastSnoozeChoice");
       return { snoozes, last: last ?? null };
     },
@@ -302,6 +308,7 @@ export default async function registerSnoozeServer(
     const now = Date.now();
     let next = Infinity;
     for (const [threadId, { until }] of Object.entries(await load())) {
+      if (until === null) continue;
       if (until <= now) await wake(threadId, true);
       else next = Math.min(next, until);
     }

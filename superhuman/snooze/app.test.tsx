@@ -285,6 +285,16 @@ describe("thread menus", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("says a Someday snooze has no time", async () => {
+    const { action } = await threadMenu({
+      snoozes: [{ threadId: "t1", title: "Fix the login bug", until: null }],
+      last: null,
+    });
+    await vi.waitFor(() => {
+      expect(action(target("t1"))?.detail).toBe("Until someday");
+    });
+  });
+
   it("leaves archived threads alone", async () => {
     const { action } = await threadMenu({ snoozes: [], last: null });
     expect(action(target("t1", { archivedAt: NOW }))).toBeNull();
@@ -336,6 +346,7 @@ describe("snooze picker", () => {
       "Later todayToday, 6:00 PM",
       "TomorrowSun, Sep 27, 9:00 AM",
       "Next weekMon, Sep 28, 9:00 AM",
+      "SomedayNo date",
     ]);
   });
 
@@ -353,6 +364,7 @@ describe("snooze picker", () => {
       "Later todayToday, 6:00 PM",
       "TomorrowSun, Sep 27, 9:00 AM",
       "Next weekMon, Sep 28, 9:00 AM",
+      "SomedayNo date",
     ];
     expect(rows()).toEqual(all);
 
@@ -493,7 +505,41 @@ describe("snooze picker", () => {
         ).value,
       ).toBe("");
     });
-    expect(rows()).toHaveLength(4);
+    expect(rows()).toHaveLength(5);
+  });
+
+  it("snoozes until someday, found as forever, and undoes to the previous time", async () => {
+    const previous = new Date(2026, 8, 27, 9).getTime();
+    const { slot } = await openDialog("snooze-thread", lastText, {
+      snooze: () => ({
+        title: "Fix the login bug",
+        previous: { until: previous },
+        hidden: ["t2"],
+      }),
+    });
+    const input = await screen.findByPlaceholderText(
+      "Try: 8 am, 3 days, aug 7",
+    );
+    fireEvent.change(input, { target: { value: "forever" } });
+    expect(rows()).toEqual(["SomedayNo date"]);
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await vi.waitFor(() => {
+      expect(slot.inspection.rpcCalls).toContainEqual({
+        method: "snooze",
+        input: { threadId: "t2", until: null, choice: null },
+      });
+    });
+    await vi.waitFor(() => expect(toast.custom).toHaveBeenCalledTimes(1));
+    renderToast();
+    expect(screen.getByText("Snoozed until someday")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await vi.waitFor(() => {
+      expect(slot.inspection.rpcCalls).toContainEqual({
+        method: "snooze",
+        input: { threadId: "t2", until: previous, choice: null },
+      });
+    });
   });
 });
 
@@ -513,6 +559,16 @@ describe("snoozed threads", () => {
     ],
     last: null,
   };
+
+  it("says a Someday snooze has no time", async () => {
+    await openDialog("show-snoozed-threads", {
+      snoozes: [{ threadId: "t1", title: "One", until: null }],
+      last: null,
+    });
+    await vi.waitFor(() => {
+      expect(rows()).toEqual(["Oneuntil somedayUnsnoozeCtrl ↵"]);
+    });
+  });
 
   it("lists the snoozes and opens one without waking it", async () => {
     const { slot } = await openDialog("show-snoozed-threads", list);

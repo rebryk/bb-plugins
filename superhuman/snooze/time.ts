@@ -61,8 +61,12 @@ export function fmtWhen(ms: number, ref: number): string {
     : `${fmtDate(ms, ref)}, ${fmtTime(ms)}`;
 }
 
-/** After "Snoozed until": "today at 5:30 PM", "tomorrow at 9:00 AM", "Mon, Sep 28 at 9:00 AM". */
-export function fmtUntil(ms: number, ref: number): string {
+/**
+ * After "Snoozed until": "today at 5:30 PM", "tomorrow at 9:00 AM",
+ * "Mon, Sep 28 at 9:00 AM", or "someday" for a snooze with no time.
+ */
+export function fmtUntil(ms: number | null, ref: number): string {
+  if (ms === null) return "someday";
   const day = sameDay(ms, ref)
     ? "today"
     : sameDay(ms, at(ref, 1, 0))
