@@ -628,7 +628,8 @@ export default function registerSnooze(app: PluginAppBuilder) {
     useData: useMenuData,
     item: ({ thread, data }) => {
       if (!data.on || thread.archivedAt !== null) return null;
-      if (!data.until.has(thread.id)) {
+      const until = data.until.get(thread.id);
+      if (until === undefined) {
         return {
           label: "Snooze",
           icon: MOON,
@@ -637,7 +638,7 @@ export default function registerSnooze(app: PluginAppBuilder) {
       }
       return {
         label: "Unsnooze",
-        detail: `Until ${fmtUntil(data.until.get(thread.id)!, Date.now())}`,
+        detail: `Until ${fmtUntil(until, Date.now())}`,
         icon: MOON_FILLED,
         run: () => data.unsnooze(thread.id),
       };

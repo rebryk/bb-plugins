@@ -6,9 +6,9 @@ gets a new version. Each version is tagged `superhuman/v<version>`.
 ## 0.1.33 (2026-12-01)
 
 - Snooze has **Someday**, a snooze with no time. The thread stays hidden until
-  its agent finishes a turn or needs an answer, or until you unsnooze it, and
-  keeps its workspace, which archiving removes. **Show snoozed threads** lists
-  it last, "until someday".
+  its agent finishes a turn or needs an answer, or until you unsnooze it. It
+  keeps its worktree, which BB removes once the last live thread in it is
+  archived. **Show snoozed threads** lists it last, "until someday".
 
 ## 0.1.32 (2026-11-04)
 

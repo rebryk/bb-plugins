@@ -46,8 +46,8 @@ menu's **Customize row actions**.
 A thread snoozed until **Someday** stays hidden until its agent finishes a turn
 or needs an answer, or until you unsnooze it. Type "forever" to find it in the
 picker. A snoozed thread keeps its workspace, so it suits a thread you may
-return to: BB removes an archived thread's worktree five minutes after you
-archive it, with any uncommitted changes.
+return to: five minutes after the last live thread in a worktree is archived,
+BB removes the worktree with any uncommitted changes.
 
 On a phone, Mobile Layout moves BB's bars into cards at the bottom of the
 screen and the sidebar's navigation to its bottom, opens the sidebar and

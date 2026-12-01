@@ -215,7 +215,7 @@ export default async function registerSnoozeServer(
     async listSnoozes() {
       const snoozes = Object.entries(await load())
         .map(([threadId, { title, until }]) => ({ threadId, title, until }))
-        .sort((a, b) => (a.until ?? Infinity) - (b.until ?? Infinity) || 0);
+        .sort((a, b) => (a.until ?? Infinity) - (b.until ?? Infinity));
       const last = await kv.get<Choice>("lastSnoozeChoice");
       return { snoozes, last: last ?? null };
     },
