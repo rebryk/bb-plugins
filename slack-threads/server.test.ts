@@ -14,7 +14,10 @@ vi.mock("./slack", async (original) => ({
   react: vi.fn(),
   channelName: vi.fn(async () => "test-channel"),
   permalink: vi.fn(async () => null),
-  postMarkdown: vi.fn(async () => "1731.5"),
+  postMarkdown: vi.fn(async (...args: unknown[]) => {
+    (args[4] as { onRoot?: (ts: string) => void } | undefined)?.onRoot?.("1731.5");
+    return "1731.5";
+  }),
 }));
 
 const message = (id: string, name: string, isMention = true): Message => ({
@@ -54,7 +57,7 @@ beforeEach(async () => {
   } as unknown as Thread;
   connection = {
     identity: { teamId: "T1", teamName: "test", botUserId: "B1", botName: "test" },
-    bot: { shutdown: async () => {}, getState: () => ({ unsubscribe: vi.fn() }) },
+    bot: { shutdown: async () => {}, getState: () => ({ unsubscribe: vi.fn(), subscribe: vi.fn() }) },
   } as unknown as SlackConnection;
   vi.mocked(connectSlack).mockImplementation(async (options) => {
     inbound = options.onInbound;
@@ -148,12 +151,12 @@ it("lets only top-level posts through in ownPosts channels", () => {
 });
 
 it("hands another system's post to a new bb thread and posts nothing on NO_REPLY", async () => {
-  openStore(host.bb).watch({
-    slackKey: "T1:C1:1731.9", teamId: "T1", channelId: "C1", threadTs: "1731.9", sourceBbThreadId: null,
-  });
-  const own = Object.assign(Object.create(thread), { id: "slack:C1:1731.9" }) as Thread;
-  await inbound(connection, own, [message("1731.9", "report.png", false)], "own");
+  const posted = await host.harness.behavior.runCli(["post", "--channel", "C0GENERAL", "--text", "Daily report"]);
+  expect(posted.exitCode).toBe(0);
+  const echo = Object.assign(Object.create(thread), { id: "slack:C0GENERAL:1731.5" }) as Thread;
+  await inbound(connection, echo, [message("1731.5", "report.png", false)], "own");
   expect(spawn).not.toHaveBeenCalled();
+  vi.mocked(postMarkdown).mockClear();
 
   const alert = message("1731.1", "chart.png", false);
   Object.assign(alert, { text: "[ALERT] Few tutor sessions" });

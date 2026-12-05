@@ -16,7 +16,7 @@ its result.
 - In channels and group DMs people talk among themselves: a message reaches
   the coordinator only when it mentions the bot. It arrives as "Answer this
   Slack message", after the messages posted since its last turn, oldest
-  first, as context. Messages without a mention never start a turn.
+  first, as context. People's messages without a mention never start a turn.
 - In a one-to-one DM every message is for the bot and arrives as
   `Slack reply from <name>: <text>`.
 - In a channel with `ownPosts`, a top-level message that another system posts

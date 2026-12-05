@@ -66,7 +66,7 @@ export async function connectSlack(options: {
     logger: options.logger.child("slack"),
   });
   // Chat drops every message from the bot itself. Let its top-level posts
-  // through in `ownPosts` channels; the handler below takes only those.
+  // through in `ownPosts` channels; `ownRoot` below routes only those.
   const adapter = slack as unknown as {
     isMessageFromSelf(event: OwnPostEvent): boolean;
   };
@@ -101,8 +101,25 @@ export async function connectSlack(options: {
     ...(context?.skipped ?? []),
     message,
   ];
+  /** The bot's own top-level post in an `ownPosts` channel. */
+  const ownRoot = (message: Message) => {
+    const raw = (message.raw ?? {}) as OwnPostEvent & { bot_id?: string };
+    const fromBot =
+      message.author.userId === identity.botUserId ||
+      (auth.bot_id !== undefined && raw.bot_id === auth.bot_id);
+    return fromBot && isOwnPost(raw, options.ownPosts);
+  };
+  const own = (thread: Thread, message: Message) =>
+    options.onInbound(connection, thread, [message], "own");
   bot.onNewMention((thread, message, context) =>
-    options.onInbound(connection, thread, batch(message, context), "mention"),
+    ownRoot(message)
+      ? own(thread, message)
+      : options.onInbound(
+          connection,
+          thread,
+          batch(message, context),
+          "mention",
+        ),
   );
   bot.onSubscribedMessage((thread, message, context) =>
     options.onInbound(
@@ -115,11 +132,8 @@ export async function connectSlack(options: {
   bot.onDirectMessage((thread, message, _channel, context) =>
     options.onInbound(connection, thread, batch(message, context), "direct"),
   );
-  // Without a mention, only the bot's own posts let through above count.
   bot.onNewMessage((thread, message) =>
-    message.author.userId === identity.botUserId
-      ? options.onInbound(connection, thread, [message], "own")
-      : Promise.resolve(),
+    ownRoot(message) ? own(thread, message) : Promise.resolve(),
   );
   try {
     await bot.initialize();
@@ -261,6 +275,8 @@ export async function postMarkdown(
     blocks?: Block[];
     onFixes?: (fixes: string[]) => void;
     onBlocksError?: (detail: string) => void;
+    /** Called once the first message is posted, before any later chunk. */
+    onRoot?: (ts: string) => void;
   } = {},
 ): Promise<string | null> {
   const { groups, fixes } = sanitizeBlocks(options.blocks ?? []);
@@ -354,6 +370,7 @@ export async function postMarkdown(
       message.blocks,
       index === messages.length - 1,
     );
+    if (!first && result.ts) options.onRoot?.(result.ts);
     first ??= result.ts ?? null;
   }
   return first;

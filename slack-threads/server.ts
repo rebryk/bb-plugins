@@ -695,8 +695,9 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
    * DMs only a mention starts or continues a turn; other messages there only
    * answer a pending question or approval.
    */
-  /** `bb slack-threads post` messages not recorded in the store yet. */
+  /** `bb slack-threads post` runs, and the top-level messages they posted. */
   const postsInFlight = new Set<Promise<unknown>>();
+  const cliRoots = new Set<string>();
 
   /**
    * A top-level message posted with the bot's token in an `ownPosts`
@@ -707,11 +708,10 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     thread: Thread,
     message: Message,
   ) => {
-    // Our own posts arrive here too: wait until they are recorded.
+    // Our own posts arrive here too: wait until they are known.
     await Promise.allSettled(postsInFlight);
+    if (cliRoots.delete(message.id)) return;
     const { channelId } = splitChatThreadId(thread.id);
-    const key = slackKey(current.identity.teamId, channelId, message.id);
-    if (store.get(key) || store.getWatched(key)) return;
     try {
       await react(current, channelId, message.id, EYES);
       await startThread(
@@ -1459,8 +1459,14 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
               [...store.all(), ...store.allWatched()]
                 .filter((entry) => entry.teamId === teamId)
                 .map((entry) => chatThreadId(entry.channelId, entry.threadTs)),
-            ownPosts: (channelId) =>
-              channelsOrEmpty(latest.channels)[channelId]?.ownPosts === true,
+            ownPosts: (channelId) => {
+              const allowed = list(latest.allowedChannelIds);
+              return (
+                channelsOrEmpty(latest.channels)[channelId]?.ownPosts ===
+                  true &&
+                (allowed.length === 0 || allowed.includes(channelId))
+              );
+            },
             onInbound,
           });
           connection = current;
@@ -1653,6 +1659,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
                     problems.push(`Slack rejected the blocks: ${detail}`);
                     bb.log.warn(`Slack rejected the blocks of a post: ${detail}`);
                   },
+                  onRoot: (ts) => cliRoots.add(ts),
                 },
               );
               if (!threadTs) {

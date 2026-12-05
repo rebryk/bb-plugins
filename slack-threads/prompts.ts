@@ -98,7 +98,7 @@ const COORDINATOR = [
 ].join("\n");
 
 const MENTION_ONLY =
-  "- In this channel a message reaches you only when it mentions you; the messages posted since your last turn come with it as context.";
+  "- In this channel a person's message reaches you only when it mentions you; the messages posted since your last turn come with it as context.";
 
 /** A final reply of exactly this posts nothing to Slack. */
 export const NO_REPLY = "NO_REPLY";
