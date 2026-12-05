@@ -20,6 +20,8 @@ const channelSchema = z
     guardrails: z.string().optional(),
     /** The bb project this channel's coordinators and workers start in. */
     projectId: z.string().optional(),
+    /** Top-level posts made with the bot's token start a turn (alerts). */
+    ownPosts: z.boolean().optional(),
   })
   .strict();
 export type ChannelSettings = z.infer<typeof channelSchema>;
@@ -47,7 +49,7 @@ export const channelsSettingSchema = z.string().refine(
   },
   {
     message:
-      'Use a JSON object keyed by channel ID: {"C0123ABCD": {"prompt": "…", "promptMode": "append", "guardrails": "…", "projectId": "proj_…"}}',
+      'Use a JSON object keyed by channel ID: {"C0123ABCD": {"prompt": "…", "promptMode": "append", "guardrails": "…", "projectId": "proj_…", "ownPosts": true}}',
   },
 );
 
@@ -96,7 +98,12 @@ const COORDINATOR = [
 ].join("\n");
 
 const MENTION_ONLY =
-  "- In this channel a message reaches you only when it mentions you; the messages posted since your last turn come with it as context.";
+  "- In this channel a person's message reaches you only when it mentions you; the messages posted since your last turn come with it as context.";
+
+/** A final reply of exactly this posts nothing to Slack. */
+export const NO_REPLY = "NO_REPLY";
+
+const OWN_POSTS = `- Messages that other systems post in this channel with your bot token, such as alerts, reach you without a mention. Handle each as this channel's instructions say. When one needs no reply, make your final reply exactly ${NO_REPLY}: nothing is posted.`;
 
 /** Instructions for the bb thread that answers one Slack thread. */
 export function coordinatorInstructions(
@@ -109,7 +116,11 @@ export function coordinatorInstructions(
     section("Guardrails", guardrailsOf(settings, channel)),
     section(
       `How you work in ${options.channelLabel}`,
-      options.directMessage ? COORDINATOR : `${COORDINATOR}\n${MENTION_ONLY}`,
+      [
+        COORDINATOR,
+        ...(options.directMessage ? [] : [MENTION_ONLY]),
+        ...(!options.directMessage && channel?.ownPosts ? [OWN_POSTS] : []),
+      ].join("\n"),
     ),
   ]
     .filter(Boolean)

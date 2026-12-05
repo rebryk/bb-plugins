@@ -27,7 +27,7 @@ export type InboundHandler = (
   connection: SlackConnection,
   thread: Thread,
   messages: Message[],
-  kind: "mention" | "subscribed" | "direct",
+  kind: "mention" | "subscribed" | "direct" | "own",
 ) => Promise<void>;
 
 const AUTH_ERRORS = new Set([
@@ -48,12 +48,15 @@ export function isAuthError(error: unknown): boolean {
 /**
  * Opens the Socket Mode connection and routes messages to `onInbound`.
  * `subscriptions` lists the Chat thread IDs to follow without a mention.
+ * In channels where `ownPosts` is true, top-level messages posted with the
+ * bot's token, such as alerts from another system, arrive as `own`.
  */
 export async function connectSlack(options: {
   botToken: string;
   appToken: string;
   logger: Logger;
   subscriptions: (teamId: string) => string[];
+  ownPosts: (channelId: string) => boolean;
   onInbound: InboundHandler;
 }): Promise<SlackConnection> {
   const slack = createSlackAdapter({
@@ -62,6 +65,14 @@ export async function connectSlack(options: {
     appToken: options.appToken,
     logger: options.logger.child("slack"),
   });
+  // Chat drops every message from the bot itself. Let its top-level posts
+  // through in `ownPosts` channels; `ownRoot` below routes only those.
+  const adapter = slack as unknown as {
+    isMessageFromSelf(event: OwnPostEvent): boolean;
+  };
+  const fromSelf = adapter.isMessageFromSelf.bind(slack);
+  adapter.isMessageFromSelf = (event) =>
+    fromSelf(event) && !isOwnPost(event, options.ownPosts);
   // Fails fast on a bad bot token before the socket opens.
   const auth = await slack.webClient.auth.test();
   const identity: SlackIdentity = {
@@ -90,8 +101,25 @@ export async function connectSlack(options: {
     ...(context?.skipped ?? []),
     message,
   ];
+  /** The bot's own top-level post in an `ownPosts` channel. */
+  const ownRoot = (message: Message) => {
+    const raw = (message.raw ?? {}) as OwnPostEvent & { bot_id?: string };
+    const fromBot =
+      message.author.userId === identity.botUserId ||
+      (auth.bot_id !== undefined && raw.bot_id === auth.bot_id);
+    return fromBot && isOwnPost(raw, options.ownPosts);
+  };
+  const own = (thread: Thread, message: Message) =>
+    options.onInbound(connection, thread, [message], "own");
   bot.onNewMention((thread, message, context) =>
-    options.onInbound(connection, thread, batch(message, context), "mention"),
+    ownRoot(message)
+      ? own(thread, message)
+      : options.onInbound(
+          connection,
+          thread,
+          batch(message, context),
+          "mention",
+        ),
   );
   bot.onSubscribedMessage((thread, message, context) =>
     options.onInbound(
@@ -104,6 +132,9 @@ export async function connectSlack(options: {
   bot.onDirectMessage((thread, message, _channel, context) =>
     options.onInbound(connection, thread, batch(message, context), "direct"),
   );
+  bot.onNewMessage((thread, message) =>
+    ownRoot(message) ? own(thread, message) : Promise.resolve(),
+  );
   try {
     await bot.initialize();
   } catch (error) {
@@ -111,6 +142,21 @@ export async function connectSlack(options: {
     throw error;
   }
   return connection;
+}
+
+interface OwnPostEvent {
+  channel?: string;
+  ts?: string;
+  thread_ts?: string;
+}
+
+/** A top-level message in a channel whose own posts start a turn. */
+export function isOwnPost(
+  event: OwnPostEvent,
+  ownPosts: (channelId: string) => boolean,
+): boolean {
+  const topLevel = !event.thread_ts || event.thread_ts === event.ts;
+  return topLevel && event.channel !== undefined && ownPosts(event.channel);
 }
 
 export const chatThreadId = (channelId: string, threadTs: string) =>
@@ -229,6 +275,8 @@ export async function postMarkdown(
     blocks?: Block[];
     onFixes?: (fixes: string[]) => void;
     onBlocksError?: (detail: string) => void;
+    /** Called once the first message is posted, before any later chunk. */
+    onRoot?: (ts: string) => void;
   } = {},
 ): Promise<string | null> {
   const { groups, fixes } = sanitizeBlocks(options.blocks ?? []);
@@ -322,6 +370,7 @@ export async function postMarkdown(
       message.blocks,
       index === messages.length - 1,
     );
+    if (!first && result.ts) options.onRoot?.(result.ts);
     first ??= result.ts ?? null;
   }
   return first;

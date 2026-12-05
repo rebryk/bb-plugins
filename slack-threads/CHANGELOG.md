@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5
+
+- Add the `ownPosts` channel setting: a top-level message that another system
+  posts with the bot's token, such as an alert, starts a coordinator without a
+  mention. Posts from `bb slack-threads post` still do not.
+- Post nothing when a coordinator's final reply is exactly `NO_REPLY`.
+
 ## 0.1.4
 
 - Download files and images from Slack messages and list their local paths
