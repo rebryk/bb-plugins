@@ -19,6 +19,7 @@ import { answerFromText, describeInteraction } from "./interactions";
 import {
   DEFAULT_GUARDRAILS,
   DEFAULT_PROMPT,
+  NO_REPLY,
   channelsOrEmpty,
   channelsSettingSchema,
   coordinatorInstructions,
@@ -694,12 +695,47 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
    * DMs only a mention starts or continues a turn; other messages there only
    * answer a pending question or approval.
    */
+  /** `bb slack-threads post` messages not recorded in the store yet. */
+  const postsInFlight = new Set<Promise<unknown>>();
+
+  /**
+   * A top-level message posted with the bot's token in an `ownPosts`
+   * channel: another system's, such as an alert, starts a new bb thread.
+   */
+  const onOwnPost = async (
+    current: SlackConnection,
+    thread: Thread,
+    message: Message,
+  ) => {
+    // Our own posts arrive here too: wait until they are recorded.
+    await Promise.allSettled(postsInFlight);
+    const { channelId } = splitChatThreadId(thread.id);
+    const key = slackKey(current.identity.teamId, channelId, message.id);
+    if (store.get(key) || store.getWatched(key)) return;
+    try {
+      await react(current, channelId, message.id, EYES);
+      await startThread(
+        current,
+        thread,
+        [message],
+        `Another system posted this message with your bot token; nobody addressed you. Handle it as this channel's instructions say. When it needs no reply, make your final reply exactly ${NO_REPLY}: nothing is posted.`,
+      );
+    } catch (error) {
+      bb.log.error(`Could not hand a Slack post to bb: ${errorMessage(error)}`);
+      await react(current, channelId, message.id, FAILED, EYES);
+    }
+  };
+
   const onInbound = async (
     current: SlackConnection,
     thread: Thread,
     batch: Message[],
-    kind: "mention" | "subscribed" | "direct",
+    kind: "mention" | "subscribed" | "direct" | "own",
   ) => {
+    if (kind === "own") {
+      for (const message of batch) await onOwnPost(current, thread, message);
+      return;
+    }
     // One Slack thread is one bb thread: split a batch of top-level DMs.
     const groups = new Map<string, Message[]>();
     for (const message of batch) {
@@ -1075,7 +1111,9 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
 
   bb.events.on("thread.idle", async ({ thread, lastAssistantText }) => {
     finishTasks(thread.id, "done", thread.queuedMessageCount > 0);
-    await deliver(thread.id, lastAssistantText?.trim() || null, DONE, thread);
+    const text = lastAssistantText?.trim();
+    const reply = text && text !== NO_REPLY ? text : null;
+    await deliver(thread.id, reply, DONE, thread);
   });
 
   bb.events.on("thread.failed", async ({ thread, error }) => {
@@ -1421,6 +1459,8 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
               [...store.all(), ...store.allWatched()]
                 .filter((entry) => entry.teamId === teamId)
                 .map((entry) => chatThreadId(entry.channelId, entry.threadTs)),
+            ownPosts: (channelId) =>
+              channelsOrEmpty(latest.channels)[channelId]?.ownPosts === true,
             onInbound,
           });
           connection = current;
@@ -1596,53 +1636,61 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
                 }
               }
             }
-            const threadTs = await postMarkdown(
-              current,
-              channelId,
-              "",
-              message.text,
-              {
-                blocks: message.blocks,
-                onFixes: (fixes) =>
-                  bb.log.info(
-                    `Fixed the blocks of a post: ${fixes.join("; ")}`,
-                  ),
-                onBlocksError: (detail) => {
-                  problems.push(`Slack rejected the blocks: ${detail}`);
-                  bb.log.warn(`Slack rejected the blocks of a post: ${detail}`);
+            // Its echo from Slack must not count as another system's post.
+            const recorded = (async () => {
+              const threadTs = await postMarkdown(
+                current,
+                channelId,
+                "",
+                message.text,
+                {
+                  blocks: message.blocks,
+                  onFixes: (fixes) =>
+                    bb.log.info(
+                      `Fixed the blocks of a post: ${fixes.join("; ")}`,
+                    ),
+                  onBlocksError: (detail) => {
+                    problems.push(`Slack rejected the blocks: ${detail}`);
+                    bb.log.warn(`Slack rejected the blocks of a post: ${detail}`);
+                  },
                 },
-              },
+              );
+              if (!threadTs) {
+                throw new PluginCliError("The text is empty.", {
+                  code: "empty_text",
+                });
+              }
+              const link = await permalink(current, channelId, threadTs);
+              const teamId = current.identity.teamId;
+              const key = slackKey(teamId, channelId, threadTs);
+              if (input.options.bind && bbThreadId) {
+                store.save({
+                  slackKey: key,
+                  bbThreadId,
+                  teamId,
+                  channelId,
+                  threadTs,
+                  channelName: input.options.channel.startsWith("#")
+                    ? input.options.channel
+                    : null,
+                  permalink: link,
+                  origin: "cli",
+                });
+              } else {
+                store.watch({
+                  slackKey: key,
+                  teamId,
+                  channelId,
+                  threadTs,
+                  sourceBbThreadId: bbThreadId,
+                });
+              }
+              return { threadTs, link };
+            })();
+            postsInFlight.add(recorded);
+            const { threadTs, link } = await recorded.finally(() =>
+              postsInFlight.delete(recorded),
             );
-            if (!threadTs) {
-              throw new PluginCliError("The text is empty.", {
-                code: "empty_text",
-              });
-            }
-            const link = await permalink(current, channelId, threadTs);
-            const teamId = current.identity.teamId;
-            const key = slackKey(teamId, channelId, threadTs);
-            if (input.options.bind && bbThreadId) {
-              store.save({
-                slackKey: key,
-                bbThreadId,
-                teamId,
-                channelId,
-                threadTs,
-                channelName: input.options.channel.startsWith("#")
-                  ? input.options.channel
-                  : null,
-                permalink: link,
-                origin: "cli",
-              });
-            } else {
-              store.watch({
-                slackKey: key,
-                teamId,
-                channelId,
-                threadTs,
-                sourceBbThreadId: bbThreadId,
-              });
-            }
             await current.bot
               .getState()
               .subscribe(chatThreadId(channelId, threadTs));

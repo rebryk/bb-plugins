@@ -4,7 +4,7 @@ import { createFakePluginHost, makeThreadResponse } from "@get-bb/plugin-sdk/tes
 import type { Message, Thread } from "chat";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import plugin from "./server";
-import { connectSlack, type InboundHandler, type SlackConnection } from "./slack";
+import { connectSlack, isOwnPost, postMarkdown, type InboundHandler, type SlackConnection } from "./slack";
 import { openStore } from "./store";
 import type { Interaction } from "./interactions";
 
@@ -14,6 +14,7 @@ vi.mock("./slack", async (original) => ({
   react: vi.fn(),
   channelName: vi.fn(async () => "test-channel"),
   permalink: vi.fn(async () => null),
+  postMarkdown: vi.fn(async () => "1731.5"),
 }));
 
 const message = (id: string, name: string, isMention = true): Message => ({
@@ -137,4 +138,37 @@ it("forwards approval attachments to the worker after resolving approval", async
     threadId: "thr_worker", resolution: { decision: "allow_once" },
   });
   expect(send.mock.invocationCallOrder[0]).toBeGreaterThan(resolve.mock.invocationCallOrder[0]!);
+});
+
+it("lets only top-level posts through in ownPosts channels", () => {
+  const ownPosts = (channelId: string) => channelId === "C1";
+  expect(isOwnPost({ channel: "C1", ts: "1.1" }, ownPosts)).toBe(true);
+  expect(isOwnPost({ channel: "C1", ts: "1.2", thread_ts: "1.1" }, ownPosts)).toBe(false);
+  expect(isOwnPost({ channel: "C2", ts: "1.1" }, ownPosts)).toBe(false);
+});
+
+it("hands another system's post to a new bb thread and posts nothing on NO_REPLY", async () => {
+  openStore(host.bb).watch({
+    slackKey: "T1:C1:1731.9", teamId: "T1", channelId: "C1", threadTs: "1731.9", sourceBbThreadId: null,
+  });
+  const own = Object.assign(Object.create(thread), { id: "slack:C1:1731.9" }) as Thread;
+  await inbound(connection, own, [message("1731.9", "report.png", false)], "own");
+  expect(spawn).not.toHaveBeenCalled();
+
+  const alert = message("1731.1", "chart.png", false);
+  Object.assign(alert, { text: "[ALERT] Few tutor sessions" });
+  await inbound(connection, thread, [alert], "own");
+  expect(spawn.mock.calls[0]?.[0]).toMatchObject({
+    prompt: expect.stringMatching(/\[ALERT\] Few tutor sessions[\s\S]*NO_REPLY/u),
+  });
+  await host.harness.behavior.emitThreadEvent("thread.idle", {
+    thread: makeThreadResponse({ id: "thr_test" }), lastAssistantText: " NO_REPLY ",
+  });
+  expect(postMarkdown).not.toHaveBeenCalled();
+  host.harness.inspection.sdk.stub("threads.defaultExecutionOptions", async () => null);
+  host.harness.inspection.sdk.stub("plugins.callRpc", async () => null);
+  await host.harness.behavior.emitThreadEvent("thread.idle", {
+    thread: makeThreadResponse({ id: "thr_test" }), lastAssistantText: "Real incident",
+  });
+  expect(postMarkdown).toHaveBeenCalledWith(connection, "C1", "1731.1", "Real incident", expect.anything());
 });

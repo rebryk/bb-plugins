@@ -19,6 +19,9 @@ its result.
   first, as context. Messages without a mention never start a turn.
 - In a one-to-one DM every message is for the bot and arrives as
   `Slack reply from <name>: <text>`.
+- In a channel with `ownPosts`, a top-level message that another system posts
+  with the bot's token, such as an alert, starts a coordinator without a
+  mention. Posts from `bb slack-threads post` do not.
 - Several people may write in one Slack thread; each message names its author.
 
 ## Attachments
@@ -37,6 +40,7 @@ Slack app needs `files:read`. Files stay until the coordinator is deleted.
 
 - Your final reply of each turn is posted to the Slack thread automatically.
   Do not post it yourself, and do not call `bb slack-threads post` to answer.
+  A final reply of exactly `NO_REPLY` posts nothing.
 - `slack_delegate` starts a worker, or with `workerThreadId` sends a follow-up
   to one. Its status shows in Slack under your reply, and its result arrives
   as a message when its turn ends. A worker's question or approval is posted
@@ -157,7 +161,9 @@ Settings → Plugins → Slack Threads, or
 - `prompt`: who the agent is, in every channel.
 - `guardrails`: rules coordinators and workers always follow.
 - `channels`: JSON keyed by channel ID. `prompt` with `promptMode` `append`
-  (default) or `replace`, extra `guardrails`, and `projectId`:
+  (default) or `replace`, extra `guardrails`, `projectId`, and `ownPosts`
+  (`true`: the bot's own top-level posts from other systems start a
+  coordinator):
 
   ```json
   {
@@ -166,7 +172,8 @@ Settings → Plugins → Slack Threads, or
       "prompt": "You help the growth team with ads and funnels.",
       "promptMode": "append",
       "guardrails": "- Never change live ad budgets.",
-      "projectId": "proj_…"
+      "projectId": "proj_…",
+      "ownPosts": false
     }
   }
   ```

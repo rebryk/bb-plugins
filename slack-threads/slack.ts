@@ -27,7 +27,7 @@ export type InboundHandler = (
   connection: SlackConnection,
   thread: Thread,
   messages: Message[],
-  kind: "mention" | "subscribed" | "direct",
+  kind: "mention" | "subscribed" | "direct" | "own",
 ) => Promise<void>;
 
 const AUTH_ERRORS = new Set([
@@ -48,12 +48,15 @@ export function isAuthError(error: unknown): boolean {
 /**
  * Opens the Socket Mode connection and routes messages to `onInbound`.
  * `subscriptions` lists the Chat thread IDs to follow without a mention.
+ * In channels where `ownPosts` is true, top-level messages posted with the
+ * bot's token, such as alerts from another system, arrive as `own`.
  */
 export async function connectSlack(options: {
   botToken: string;
   appToken: string;
   logger: Logger;
   subscriptions: (teamId: string) => string[];
+  ownPosts: (channelId: string) => boolean;
   onInbound: InboundHandler;
 }): Promise<SlackConnection> {
   const slack = createSlackAdapter({
@@ -62,6 +65,14 @@ export async function connectSlack(options: {
     appToken: options.appToken,
     logger: options.logger.child("slack"),
   });
+  // Chat drops every message from the bot itself. Let its top-level posts
+  // through in `ownPosts` channels; the handler below takes only those.
+  const adapter = slack as unknown as {
+    isMessageFromSelf(event: OwnPostEvent): boolean;
+  };
+  const fromSelf = adapter.isMessageFromSelf.bind(slack);
+  adapter.isMessageFromSelf = (event) =>
+    fromSelf(event) && !isOwnPost(event, options.ownPosts);
   // Fails fast on a bad bot token before the socket opens.
   const auth = await slack.webClient.auth.test();
   const identity: SlackIdentity = {
@@ -104,6 +115,12 @@ export async function connectSlack(options: {
   bot.onDirectMessage((thread, message, _channel, context) =>
     options.onInbound(connection, thread, batch(message, context), "direct"),
   );
+  // Without a mention, only the bot's own posts let through above count.
+  bot.onNewMessage((thread, message) =>
+    message.author.userId === identity.botUserId
+      ? options.onInbound(connection, thread, [message], "own")
+      : Promise.resolve(),
+  );
   try {
     await bot.initialize();
   } catch (error) {
@@ -111,6 +128,21 @@ export async function connectSlack(options: {
     throw error;
   }
   return connection;
+}
+
+interface OwnPostEvent {
+  channel?: string;
+  ts?: string;
+  thread_ts?: string;
+}
+
+/** A top-level message in a channel whose own posts start a turn. */
+export function isOwnPost(
+  event: OwnPostEvent,
+  ownPosts: (channelId: string) => boolean,
+): boolean {
+  const topLevel = !event.thread_ts || event.thread_ts === event.ts;
+  return topLevel && event.channel !== undefined && ownPosts(event.channel);
 }
 
 export const chatThreadId = (channelId: string, threadTs: string) =>
