@@ -2,7 +2,7 @@ import { readFile, access } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createFakePluginHost, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import type { Message, Thread } from "chat";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import plugin from "./server";
 import { connectSlack, isOwnPost, postMarkdown, type InboundHandler, type SlackConnection } from "./slack";
 import { openStore } from "./store";
@@ -174,4 +174,87 @@ it("hands another system's post to a new bb thread and posts nothing on NO_REPLY
     thread: makeThreadResponse({ id: "thr_test" }), lastAssistantText: "Real incident",
   });
   expect(postMarkdown).toHaveBeenCalledWith(connection, "C1", "1731.1", "Real incident", expect.anything());
+});
+
+describe("fallback provider", () => {
+  const exhausted = {
+    routing: { claude: true, codex: true },
+    accounts: [
+      { provider: "claude", enabled: true, priority: 100, status: "exhausted",
+        limitWindows: [{ windowMinutes: 300, utilization: 1, resetAt: Date.now() + 3_600_000, status: "rejected" }] },
+      { provider: "codex", enabled: true, priority: 100, status: "ready",
+        limitWindows: [{ windowMinutes: 10080, utilization: 0, resetAt: Date.now() + 3_600_000, status: "allowed" }] },
+    ],
+  };
+
+  beforeEach(async () => {
+    await host.harness.behavior.setSettings({
+      provider: "claude-code", model: "claude-opus-5-5",
+      fallbackProvider: "codex", fallbackModel: "gpt-6.2-sol",
+    });
+    host.harness.inspection.sdk.stub("plugins.callRpc", async () => exhausted);
+  });
+
+  it("starts coordinators on the fallback while the main provider has no usage left", async () => {
+    await inbound(connection, thread, [message("1731.1", "first.png")], "mention");
+    expect(spawn.mock.calls[0]?.[0]).toMatchObject({ providerId: "codex", model: "gpt-6.2-sol" });
+  });
+
+  it("hands a coordinator that ran out of usage to a fallback thread in its workspace", async () => {
+    await inbound(connection, thread, [message("1731.1", "first.png")], "mention");
+    openStore(host.bb).addTask({ workerThreadId: "thr_worker", slackKey: "T1:C1:1731.1", title: "Report" });
+    host.harness.inspection.sdk.stub("threads.getPluginMetadata", async () => ({
+      role: "coordinator", slack: { channelId: "C1", threadTs: "1731.1" },
+    }));
+    const deleted = vi.fn(async (_input: unknown) => ({}));
+    host.harness.inspection.sdk.stub("threads.queuedMessages.list", async () => [
+      { id: "qmsg_retry", payload: { kind: "retry" }, content: [{ type: "text", text: "Please continue." }] },
+      { id: "qmsg_result", payload: { kind: "message" }, content: [{ type: "text", text: "Worker result: 42" }] },
+    ]);
+    host.harness.inspection.sdk.stub("threads.queuedMessages.delete", deleted);
+    const update = vi.fn(async (_input: unknown) => makeThreadResponse({ id: "thr_worker" }));
+    host.harness.inspection.sdk.stub("threads.update", update);
+    spawn.mockImplementationOnce(async () => makeThreadResponse({ id: "thr_codex" }));
+    vi.mocked(postMarkdown).mockClear();
+
+    await host.harness.behavior.emitThreadEvent("thread.failed", {
+      thread: makeThreadResponse({
+        id: "thr_test", providerId: "claude-code", projectId: "proj_test",
+        environmentId: "env_old", title: "#test · question",
+      }),
+      error: "API Error: Request rejected (429) · No Account Pooler account is currently eligible.",
+    });
+
+    expect(spawn.mock.calls[1]?.[0]).toMatchObject({
+      providerId: "codex", model: "gpt-6.2-sol", projectId: "proj_test",
+      environment: { type: "reuse", environmentId: "env_old" },
+      prompt: expect.stringMatching(/bb thread log thr_test[\s\S]*thr_worker: Report[\s\S]*Worker result: 42/u),
+      pluginMetadata: { role: "coordinator" },
+    });
+    expect(spawn.mock.calls[1]?.[0]).not.toMatchObject({ prompt: expect.stringContaining("Please continue.") });
+    expect(deleted).toHaveBeenCalledWith(expect.objectContaining({ queuedMessageId: "qmsg_retry" }));
+    expect(deleted).not.toHaveBeenCalledWith(expect.objectContaining({ queuedMessageId: "qmsg_result" }));
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ threadId: "thr_worker", parentThreadId: "thr_codex" }));
+    expect(postMarkdown).not.toHaveBeenCalled();
+    expect(openStore(host.bb).forBbThread("thr_codex")).toHaveLength(1);
+  });
+
+  it("keeps a thread that failed for another reason while usage is left", async () => {
+    host.harness.inspection.sdk.stub("plugins.callRpc", async () => ({ ...exhausted, accounts: exhausted.accounts.slice(1).concat({
+      ...exhausted.accounts[0]!, status: "ready", limitWindows: [{ windowMinutes: 300, utilization: 0.1, resetAt: Date.now() + 1, status: "allowed" }],
+    }) }));
+    await inbound(connection, thread, [message("1731.1", "first.png")], "mention");
+    host.harness.inspection.sdk.stub("threads.getPluginMetadata", async () => ({
+      role: "coordinator", slack: { channelId: "C1" },
+    }));
+    spawn.mockClear();
+    await host.harness.behavior.emitThreadEvent("thread.failed", {
+      thread: makeThreadResponse({ id: "thr_test", providerId: "claude-code" }),
+      error: "Context window exceeded",
+    });
+    expect(spawn).not.toHaveBeenCalled();
+    expect(postMarkdown).toHaveBeenCalledWith(
+      connection, "C1", "1731.1", expect.stringContaining("stopped with an error"), expect.anything(),
+    );
+  });
 });

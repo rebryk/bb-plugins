@@ -49,7 +49,12 @@ import {
 } from "./slack";
 import { progressSchema, renderStatus } from "./status";
 import { openStore, slackKey, type Binding, type Task } from "./store";
-import { describeUsage, poolStatusSchema, type PoolStatus } from "./usage";
+import {
+  describeUsage,
+  hasUsageLeft,
+  poolStatusSchema,
+  type PoolStatus,
+} from "./usage";
 
 type ThreadResponse = PluginThreadEventPayloads["thread.idle"]["thread"];
 
@@ -64,6 +69,11 @@ const STATUS_EDIT_MS = 1_500;
 const SETTLED_MS = 30_000;
 const SKILL = "slack-threads";
 const TITLE_CHARS = 80;
+/** A failed turn's error when the provider has no usage left. */
+const USAGE_LIMIT =
+  /usage limit|hit your limit|limit reached|No Account Pooler account/iu;
+/** When to drop a retry queued after a thread was handed over. */
+const LATE_RETRY_MS = 15_000;
 
 /**
  * This plugin's metadata on a bb thread it started: a coordinator answers one
@@ -176,6 +186,20 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       description: "Reasoning level of workers; empty uses the default",
       default: "",
     },
+    fallbackProvider: {
+      type: "string",
+      label: "Fallback provider",
+      description:
+        "Provider of new coordinators and workers while the Account Pooler has no usage left on the main provider, and of the threads that take over ones it stopped; empty turns the fallback off",
+      default: "",
+    },
+    fallbackModel: {
+      type: "string",
+      label: "Fallback model",
+      description:
+        "Model of coordinators and workers on the fallback provider; empty uses the provider default",
+      default: "",
+    },
     permissionMode: {
       type: "string",
       label: "Permission mode",
@@ -238,6 +262,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   /** Provider, model, reasoning, and permission mode of a new thread. */
   const executionFor = (
     values: Values,
+    provider: string,
     model: string,
     reasoningLevel: string,
   ) => {
@@ -245,12 +270,12 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       (mode) => mode === values.permissionMode.trim(),
     );
     return {
-      ...(values.provider ? { providerId: values.provider } : {}),
+      ...(provider ? { providerId: provider } : {}),
       ...(model ? { model } : {}),
       ...(reasoningLevel ? { reasoningLevel } : {}),
       ...(permissionMode ? { permissionMode } : {}),
       executionInputSources: {
-        ...(values.provider ? { providerId: "explicit" as const } : {}),
+        ...(provider ? { providerId: "explicit" as const } : {}),
         ...(model ? { model: "explicit" as const } : {}),
         ...(reasoningLevel ? { reasoningLevel: "explicit" as const } : {}),
         ...(permissionMode ? { permissionMode: "explicit" as const } : {}),
@@ -435,11 +460,11 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     const spawned = await bb.sdk.threads.spawn({
       projectId: channel?.projectId || values.projectId,
       environment: { type: "project-default" },
-      ...executionFor(
+      ...(await pickExecution(
         values,
         values.coordinatorModel || values.model,
         values.coordinatorReasoningLevel,
-      ),
+      )),
       title,
       prompt,
       pluginMetadata: {
@@ -855,9 +880,14 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   };
 
   let pool: { status: PoolStatus | null; readAt: number } | null = null;
-  /** The Account Pooler's status, at most a minute old; null without it. */
-  const poolStatus = async () => {
-    if (pool && Date.now() - pool.readAt < USAGE_TTL_MS) return pool.status;
+  /**
+   * The Account Pooler's status, at most a minute old unless `fresh`; null
+   * without it.
+   */
+  const poolStatus = async (fresh = false) => {
+    if (!fresh && pool && Date.now() - pool.readAt < USAGE_TTL_MS) {
+      return pool.status;
+    }
     const status = await bb.sdk.plugins
       .callRpc({
         pluginId: "account-pool",
@@ -869,6 +899,43 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     pool = { status, readAt: Date.now() };
     return status;
   };
+
+  /**
+   * Whether new work goes to the fallback provider: the pool has no usage
+   * left on `provider` for `model`, and the fallback still has some.
+   */
+  const needsFallback = async (
+    values: Values,
+    provider: string,
+    model: string,
+  ) => {
+    const fallback = values.fallbackProvider;
+    if (!fallback || !provider || provider === fallback) return false;
+    const status = await poolStatus();
+    return (
+      !!status &&
+      hasUsageLeft(status, provider, model) === false &&
+      hasUsageLeft(status, fallback, values.fallbackModel) !== false
+    );
+  };
+
+  /**
+   * Execution of a new coordinator or worker: the main provider and `model`,
+   * or the fallback provider and model while the main one has no usage left.
+   */
+  const pickExecution = async (
+    values: Values,
+    model: string,
+    reasoningLevel: string,
+  ) =>
+    (await needsFallback(values, values.provider, model))
+      ? executionFor(
+          values,
+          values.fallbackProvider,
+          values.fallbackModel,
+          reasoningLevel,
+        )
+      : executionFor(values, values.provider, model, reasoningLevel);
 
   /** The model line, then the serving account's usage when the pool has it. */
   const modelFooter = async (thread: ThreadResponse) => {
@@ -1116,7 +1183,121 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     await deliver(thread.id, reply, DONE, thread);
   });
 
+  /** Deletes a thread's queued automatic retries. */
+  const dropRetries = async (threadId: string) => {
+    const queued = await bb.sdk.threads.queuedMessages.list({ threadId });
+    for (const row of queued) {
+      if (row.payload.kind !== "retry") continue;
+      await bb.sdk.threads.queuedMessages.delete({
+        threadId,
+        queuedMessageId: row.id,
+      });
+    }
+  };
+
+  /**
+   * Hands a coordinator or worker whose turn failed because its provider has
+   * no usage left to a new thread on the fallback provider, in the same
+   * workspace. Its Slack threads, waiting messages, tasks and workers move to
+   * the new thread, and its automatic retry is dropped. Returns whether it
+   * did.
+   */
+  const handOver = async (thread: ThreadResponse, error: string | null) => {
+    const values = await settings.get();
+    const fallback = values.fallbackProvider;
+    if (!fallback || thread.providerId === fallback) return false;
+    const metadata = await bb.sdk.threads
+      .getPluginMetadata({ pluginId: bb.pluginId, threadId: thread.id })
+      .catch(() => null);
+    const role = threadRoleSchema.safeParse(metadata);
+    if (!metadata || !role.success) return false;
+    const coordinator = role.data.role === "coordinator";
+    const model = coordinator
+      ? values.coordinatorModel || values.model
+      : values.model;
+    const status = await poolStatus(true);
+    const left = status ? hasUsageLeft(status, thread.providerId, model) : null;
+    // Without the pool's view, the error tells whether usage ran out.
+    const spent = left === null ? USAGE_LIMIT.test(error ?? "") : !left;
+    const fallbackLeft = status
+      ? hasUsageLeft(status, fallback, values.fallbackModel)
+      : null;
+    if (!spent || fallbackLeft === false) return false;
+
+    // Messages it never read go to the new thread; its retry is dropped.
+    const queued = await bb.sdk.threads.queuedMessages
+      .list({ threadId: thread.id })
+      .catch(() => []);
+    const unread = queued
+      .filter((row) => row.payload.kind !== "retry")
+      .flatMap((row) => row.content)
+      .flatMap((part) => (part.type === "text" ? [part.text] : []));
+    const workers = coordinator
+      ? store
+          .forBbThread(thread.id)
+          .flatMap((binding) => store.activeTasksOf(binding.slackKey))
+      : [];
+    const prompt = [
+      `You take over bb thread ${thread.id}: it stopped because its model ran out of usage. You run in its workspace. Read what it did with \`bb thread log ${thread.id} --all\` (\`--format verbose\` adds tool output), then continue where it stopped and finish its work as it would have.`,
+      ...(workers.length > 0
+        ? [
+            `These workers still work for you; their results come to you:\n${workers.map((task) => `- ${task.workerThreadId}: ${task.title}`).join("\n")}`,
+          ]
+        : []),
+      ...(unread.length > 0
+        ? [`Messages it received and never read, oldest first:\n\n${unread.join("\n\n")}`]
+        : []),
+    ].join("\n\n");
+
+    const next = await bb.sdk.threads.spawn({
+      projectId: thread.projectId,
+      environment: thread.environmentId
+        ? { type: "reuse", environmentId: thread.environmentId }
+        : { type: "project-default" },
+      ...executionFor(
+        values,
+        fallback,
+        values.fallbackModel,
+        coordinator ? values.coordinatorReasoningLevel : values.reasoningLevel,
+      ),
+      ...(thread.parentThreadId ? { parentThreadId: thread.parentThreadId } : {}),
+      ...(thread.title ? { title: thread.title } : {}),
+      prompt,
+      pluginMetadata: metadata,
+    });
+    store.moveBbThread(thread.id, next.id);
+    for (const workerId of new Set(workers.map((task) => task.workerThreadId))) {
+      await bb.sdk.threads
+        .update({ threadId: workerId, parentThreadId: next.id })
+        .catch((reason: unknown) =>
+          bb.log.warn(
+            `Could not move worker ${workerId} to ${next.id}: ${errorMessage(reason)}`,
+          ),
+        );
+    }
+    // Provider Retry may queue its retry after this event.
+    const drop = () =>
+      dropRetries(thread.id).catch((reason: unknown) =>
+        bb.log.warn(
+          `Could not drop the retry of ${thread.id}: ${errorMessage(reason)}`,
+        ),
+      );
+    await drop();
+    setTimeout(() => void drop(), LATE_RETRY_MS);
+    bb.log.info(
+      `Handed ${thread.id} (${thread.providerId}, out of usage) to ${next.id} on ${fallback}`,
+    );
+    return true;
+  };
+
   bb.events.on("thread.failed", async ({ thread, error }) => {
+    const handed = await handOver(thread, error).catch((reason: unknown) => {
+      bb.log.warn(
+        `Could not hand ${thread.id} to the fallback provider: ${errorMessage(reason)}`,
+      );
+      return false;
+    });
+    if (handed) return;
     finishTasks(thread.id, "failed", thread.queuedMessageCount > 0);
     await deliver(
       thread.id,
@@ -1292,11 +1473,11 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       const worker = await bb.sdk.threads.spawn({
         projectId,
         environment: { type: "project-default" },
-        ...executionFor(
+        ...(await pickExecution(
           values,
           params.model || values.model,
           values.reasoningLevel,
-        ),
+        )),
         parentThreadId: threadId,
         title,
         input,
