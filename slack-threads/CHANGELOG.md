@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.6
+
+- Add the `fallbackProvider` and `fallbackModel` settings. While pooled
+  accounts of the main provider have no usage left (a window at 95% or
+  refused), new coordinators and workers start on the fallback provider.
+- Hand a coordinator or worker whose turn the provider refused for a usage
+  limit to a new thread on the fallback provider, in the same workspace. Its
+  Slack threads, waiting messages, tasks, workers and queued messages move to
+  the new thread, and its automatic retry is dropped.
+
 ## 0.1.5
 
 - Add the `ownPosts` channel setting: a top-level message that another system

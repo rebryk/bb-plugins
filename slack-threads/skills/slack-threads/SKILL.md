@@ -158,6 +158,12 @@ Settings → Plugins → Slack Threads, or
   (`low` by default): coordinators.
 - `model`, `reasoningLevel`: workers.
 - `provider`, `permissionMode`: coordinators and workers.
+- `fallbackProvider` (empty: off), `fallbackModel` (empty: the provider
+  default): while pooled accounts of `provider` have no usage left (a window
+  at 95% or refused), new coordinators and workers start on the fallback.
+  Needs `provider` set. A coordinator or worker whose turn the provider
+  refused for a usage limit is handed to a new thread on the fallback in the
+  same workspace; it reads the old thread with `bb thread log` and continues.
 - `prompt`: who the agent is, in every channel.
 - `guardrails`: rules coordinators and workers always follow.
 - `channels`: JSON keyed by channel ID. `prompt` with `promptMode` `append`

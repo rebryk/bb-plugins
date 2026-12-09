@@ -1,10 +1,18 @@
 import { z } from "zod";
 
-/** The part of the Account Pooler's `status.get` the footer reads. */
+/** The part of the Account Pooler's `status.get` this plugin reads. */
 const windowSchema = z.looseObject({
   windowMinutes: z.number().nullable(),
   utilization: z.number().nullable(),
   resetAt: z.number().nullable(),
+  /** `rejected` once the provider refuses requests in this window. */
+  status: z.string().nullish(),
+});
+/** A weekly limit of one model family, such as Opus. */
+const familySchema = z.looseObject({
+  utilization: z.number().nullable(),
+  resetAt: z.number().nullable(),
+  status: z.string().nullish(),
 });
 export const poolStatusSchema = z.looseObject({
   routing: z.looseObject({
@@ -19,6 +27,9 @@ export const poolStatusSchema = z.looseObject({
       status: z.string(),
       lastUsedAt: z.number().nullable().optional(),
       limitWindows: z.array(windowSchema),
+      familyWeekly: z.record(z.string(), familySchema.nullable()).optional(),
+      heldUntil: z.number().nullish(),
+      error: z.unknown().optional(),
     }),
   ),
 });
@@ -106,4 +117,49 @@ export function describeUsage(
   return shown.resetAt
     ? `${usage} · resets in ${timeLeft(shown.resetAt - now)}`
     : usage;
+}
+
+/** From this utilization on, a window has too little usage left for new work. */
+const SPENT_AT = 0.95;
+
+/**
+ * Whether the pool has an enabled account of the provider, not held, with
+ * usage left for `model`: no window past 95% or refused until its reset,
+ * including the model family's weekly limit. Null when the provider is not
+ * routed through the pool, so nothing is known.
+ */
+export function hasUsageLeft(
+  status: PoolStatus,
+  providerId: string,
+  model: string,
+  now = Date.now(),
+): boolean | null {
+  const provider = POOL_PROVIDERS[providerId];
+  if (!provider || status.routing[provider] !== true) return null;
+  const family = /^claude-([a-z]+)-/u.exec(model)?.[1];
+  const reset = (window: { resetAt: number | null }) =>
+    window.resetAt !== null && window.resetAt <= now;
+  const spent = (window: z.infer<typeof familySchema> | null | undefined) =>
+    !!window &&
+    !reset(window) &&
+    (window.status === "rejected" || (window.utilization ?? 0) >= SPENT_AT);
+  return status.accounts.some((account) => {
+    if (
+      account.provider !== provider ||
+      !account.enabled ||
+      account.error ||
+      (account.heldUntil ?? 0) > now
+    ) {
+      return false;
+    }
+    const windows = [
+      ...account.limitWindows,
+      family ? account.familyWeekly?.[family] : null,
+    ];
+    if (windows.some(spent)) return false;
+    // A refused account serves again once a window it hit has reset.
+    return (
+      account.status !== "exhausted" || account.limitWindows.some(reset)
+    );
+  });
 }

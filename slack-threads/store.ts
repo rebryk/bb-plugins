@@ -273,6 +273,24 @@ export function openStore(bb: BbPluginApi) {
       return removed;
     },
 
+    /**
+     * Moves a bb thread's Slack threads, waiting messages and unfinished tasks
+     * to the thread that took over from it.
+     */
+    moveBbThread(from: string, to: string): void {
+      db.prepare(
+        `UPDATE bindings SET bb_thread_id = ?, updated_at = ? WHERE bb_thread_id = ?`,
+      ).run(to, Date.now(), from);
+      db.prepare(`UPDATE pending SET bb_thread_id = ? WHERE bb_thread_id = ?`).run(
+        to,
+        from,
+      );
+      db.prepare(
+        `UPDATE tasks SET worker_thread_id = ?
+         WHERE worker_thread_id = ? AND state IN ('running', 'waiting')`,
+      ).run(to, from);
+    },
+
     /** Records a running task and returns its id. */
     addTask(task: {
       workerThreadId: string;

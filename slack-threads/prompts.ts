@@ -65,6 +65,7 @@ export function channelsOrEmpty(json: string): Channels {
 export interface PromptSettings {
   prompt: string;
   guardrails: string;
+  fallbackProvider: string;
 }
 
 const guardrailsOf = (settings: PromptSettings, channel?: ChannelSettings) =>
@@ -97,6 +98,9 @@ const COORDINATOR = [
   "- When someone asks to change how you work in this channel, use `slack_channel_settings`; it applies to new Slack threads.",
 ].join("\n");
 
+const TAKEOVER =
+  "- When a worker stops because its model ran out of usage, a new worker on another model takes over its task by itself and reports to you; never start it again.";
+
 const MENTION_ONLY =
   "- In this channel a person's message reaches you only when it mentions you; the messages posted since your last turn come with it as context.";
 
@@ -118,6 +122,7 @@ export function coordinatorInstructions(
       `How you work in ${options.channelLabel}`,
       [
         COORDINATOR,
+        ...(settings.fallbackProvider ? [TAKEOVER] : []),
         ...(options.directMessage ? [] : [MENTION_ONLY]),
         ...(!options.directMessage && channel?.ownPosts ? [OWN_POSTS] : []),
       ].join("\n"),
