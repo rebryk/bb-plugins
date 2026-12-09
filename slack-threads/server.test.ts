@@ -186,13 +186,37 @@ describe("fallback provider", () => {
         limitWindows: [{ windowMinutes: 10080, utilization: 0, resetAt: Date.now() + 3_600_000, status: "allowed" }] },
     ],
   };
+  const failedTurn = (category: string, detail: string) => async () => [
+    { type: "turn/completed", scope: { turnId: "t1" }, data: { status: "failed" } },
+    { type: "provider/error", scope: { turnId: "t1" }, data: { detail, errorInfo: { category } } },
+  ];
+  const fail = (id: string, extra: Record<string, unknown> = {}) =>
+    host.harness.behavior.emitThreadEvent("thread.failed", {
+      thread: makeThreadResponse({
+        id, providerId: "claude-code", projectId: "proj_test",
+        environmentId: `env_${id}`, title: "#test · question", ...extra,
+      }),
+      error: null,
+    });
+  const deleted = vi.fn(async (_input: unknown) => ({}));
+  const update = vi.fn(async (_input: unknown) => makeThreadResponse({ id: "thr_worker" }));
 
   beforeEach(async () => {
     await host.harness.behavior.setSettings({
-      provider: "claude-code", model: "claude-opus-5-5",
+      provider: "claude-code", model: "claude-opus-5-5", reasoningLevel: "xhigh",
       fallbackProvider: "codex", fallbackModel: "gpt-6.2-sol",
     });
-    host.harness.inspection.sdk.stub("plugins.callRpc", async () => exhausted);
+    const stub = host.harness.inspection.sdk.stub;
+    stub("plugins.callRpc", async () => exhausted);
+    stub("providers.models", async () => ({ models: [{
+      id: "gpt-6.2-sol", model: "gpt-6.2-sol", isDefault: true,
+      supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "xhigh" }],
+    }] }));
+    stub("threads.defaultExecutionOptions", async () => ({ model: "claude-opus-5-5" }));
+    stub("threads.events.list", failedTurn("rate-limit", "API Error: Request rejected (429)"));
+    stub("threads.queuedMessages.list", async () => []);
+    stub("threads.queuedMessages.delete", deleted);
+    stub("threads.update", update);
   });
 
   it("starts coordinators on the fallback while the main provider has no usage left", async () => {
@@ -201,57 +225,74 @@ describe("fallback provider", () => {
   });
 
   it("hands a coordinator that ran out of usage to a fallback thread in its workspace", async () => {
+    await host.harness.behavior.setSettings({ fallbackProvider: "" });
     await inbound(connection, thread, [message("1731.1", "first.png")], "mention");
+    await host.harness.behavior.setSettings({ fallbackProvider: "codex" });
     openStore(host.bb).addTask({ workerThreadId: "thr_worker", slackKey: "T1:C1:1731.1", title: "Report" });
     host.harness.inspection.sdk.stub("threads.getPluginMetadata", async () => ({
       role: "coordinator", slack: { channelId: "C1", threadTs: "1731.1" },
     }));
-    const deleted = vi.fn(async (_input: unknown) => ({}));
     host.harness.inspection.sdk.stub("threads.queuedMessages.list", async () => [
       { id: "qmsg_retry", payload: { kind: "retry" }, content: [{ type: "text", text: "Please continue." }] },
       { id: "qmsg_result", payload: { kind: "message" }, content: [{ type: "text", text: "Worker result: 42" }] },
     ]);
-    host.harness.inspection.sdk.stub("threads.queuedMessages.delete", deleted);
-    const update = vi.fn(async (_input: unknown) => makeThreadResponse({ id: "thr_worker" }));
-    host.harness.inspection.sdk.stub("threads.update", update);
     spawn.mockImplementationOnce(async () => makeThreadResponse({ id: "thr_codex" }));
     vi.mocked(postMarkdown).mockClear();
 
-    await host.harness.behavior.emitThreadEvent("thread.failed", {
-      thread: makeThreadResponse({
-        id: "thr_test", providerId: "claude-code", projectId: "proj_test",
-        environmentId: "env_old", title: "#test · question",
-      }),
-      error: "API Error: Request rejected (429) · No Account Pooler account is currently eligible.",
-    });
+    await fail("thr_test");
 
     expect(spawn.mock.calls[1]?.[0]).toMatchObject({
       providerId: "codex", model: "gpt-6.2-sol", projectId: "proj_test",
-      environment: { type: "reuse", environmentId: "env_old" },
-      prompt: expect.stringMatching(/bb thread log thr_test[\s\S]*thr_worker: Report[\s\S]*Worker result: 42/u),
+      environment: { type: "reuse", environmentId: "env_thr_test" },
+      prompt: expect.stringMatching(/bb thread log thr_test[\s\S]*thr_worker: Report/u),
       pluginMetadata: { role: "coordinator" },
     });
-    expect(spawn.mock.calls[1]?.[0]).not.toMatchObject({ prompt: expect.stringContaining("Please continue.") });
-    expect(deleted).toHaveBeenCalledWith(expect.objectContaining({ queuedMessageId: "qmsg_retry" }));
-    expect(deleted).not.toHaveBeenCalledWith(expect.objectContaining({ queuedMessageId: "qmsg_result" }));
+    expect(spawn.mock.calls[1]?.[0]).not.toHaveProperty("parentThreadId");
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      threadId: "thr_codex",
+      input: [expect.objectContaining({ text: expect.stringContaining("Worker result: 42") })],
+    }));
+    expect(send.mock.calls[0]?.[0]).not.toMatchObject({ input: [{ text: expect.stringContaining("Please continue.") }] });
+    expect(deleted).toHaveBeenCalledTimes(2);
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ threadId: "thr_worker", parentThreadId: "thr_codex" }));
     expect(postMarkdown).not.toHaveBeenCalled();
     expect(openStore(host.bb).forBbThread("thr_codex")).toHaveLength(1);
+
+    // The retired thread failing again is not handed over twice.
+    spawn.mockClear();
+    await fail("thr_test");
+    expect(spawn).not.toHaveBeenCalled();
   });
 
-  it("keeps a thread that failed for another reason while usage is left", async () => {
-    host.harness.inspection.sdk.stub("plugins.callRpc", async () => ({ ...exhausted, accounts: exhausted.accounts.slice(1).concat({
-      ...exhausted.accounts[0]!, status: "ready", limitWindows: [{ windowMinutes: 300, utilization: 0.1, resetAt: Date.now() + 1, status: "allowed" }],
-    }) }));
+  it("hands a worker to a fallback worker under its Slack thread's current coordinator", async () => {
+    openStore(host.bb).save({
+      slackKey: "T1:C1:1731.1", bbThreadId: "thr_new_coordinator", teamId: "T1", channelId: "C1",
+      threadTs: "1731.1", channelName: null, permalink: null, origin: "slack",
+    });
+    openStore(host.bb).addTask({ workerThreadId: "thr_worker", slackKey: "T1:C1:1731.1", title: "Report" });
+    host.harness.inspection.sdk.stub("threads.getPluginMetadata", async () => ({ role: "worker", channelId: "C1" }));
+    spawn.mockImplementationOnce(async () => makeThreadResponse({ id: "thr_codex_worker" }));
+
+    await fail("thr_worker", { parentThreadId: "thr_old_coordinator" });
+
+    expect(spawn.mock.calls[0]?.[0]).toMatchObject({
+      providerId: "codex", reasoningLevel: "xhigh", parentThreadId: "thr_new_coordinator",
+      environment: { type: "reuse", environmentId: "env_thr_worker" },
+    });
+    expect(openStore(host.bb).activeTasks("thr_codex_worker")).toHaveLength(1);
+    expect(openStore(host.bb).activeTasks("thr_worker")).toHaveLength(0);
+  });
+
+  it("keeps a thread that failed for another reason", async () => {
+    await host.harness.behavior.setSettings({ fallbackProvider: "" });
     await inbound(connection, thread, [message("1731.1", "first.png")], "mention");
+    await host.harness.behavior.setSettings({ fallbackProvider: "codex" });
     host.harness.inspection.sdk.stub("threads.getPluginMetadata", async () => ({
       role: "coordinator", slack: { channelId: "C1" },
     }));
+    host.harness.inspection.sdk.stub("threads.events.list", failedTurn("context-window-exceeded", "Context window exceeded"));
     spawn.mockClear();
-    await host.harness.behavior.emitThreadEvent("thread.failed", {
-      thread: makeThreadResponse({ id: "thr_test", providerId: "claude-code" }),
-      error: "Context window exceeded",
-    });
+    await fail("thr_test");
     expect(spawn).not.toHaveBeenCalled();
     expect(postMarkdown).toHaveBeenCalledWith(
       connection, "C1", "1731.1", expect.stringContaining("stopped with an error"), expect.anything(),

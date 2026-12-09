@@ -28,6 +28,7 @@ export const poolStatusSchema = z.looseObject({
       lastUsedAt: z.number().nullable().optional(),
       limitWindows: z.array(windowSchema),
       familyWeekly: z.record(z.string(), familySchema.nullable()).optional(),
+      heldUntil: z.number().nullish(),
       error: z.unknown().optional(),
     }),
   ),
@@ -122,10 +123,10 @@ export function describeUsage(
 const SPENT_AT = 0.95;
 
 /**
- * Whether the pool has an enabled account of the provider with usage left
- * for `model`: no window past 95% or refused until its reset, including the
- * model family's weekly limit. Null when the provider is not routed through
- * the pool, so nothing is known.
+ * Whether the pool has an enabled account of the provider, not held, with
+ * usage left for `model`: no window past 95% or refused until its reset,
+ * including the model family's weekly limit. Null when the provider is not
+ * routed through the pool, so nothing is known.
  */
 export function hasUsageLeft(
   status: PoolStatus,
@@ -143,7 +144,12 @@ export function hasUsageLeft(
     !reset(window) &&
     (window.status === "rejected" || (window.utilization ?? 0) >= SPENT_AT);
   return status.accounts.some((account) => {
-    if (account.provider !== provider || !account.enabled || account.error) {
+    if (
+      account.provider !== provider ||
+      !account.enabled ||
+      account.error ||
+      (account.heldUntil ?? 0) > now
+    ) {
       return false;
     }
     const windows = [

@@ -25,6 +25,12 @@ it("finds usage left only on accounts with every window open", () => {
   expect(hasUsageLeft(pool(spent, account("codex", [window(0, NOW + 1)])), "codex", "", NOW)).toBe(true);
 });
 
+it("skips held accounts", () => {
+  const held = account("claude", [window(0.2, NOW + 1)], { heldUntil: NOW + 1 });
+  expect(hasUsageLeft(pool(held), "claude-code", "", NOW)).toBe(false);
+  expect(hasUsageLeft(pool({ ...held, heldUntil: NOW - 1 }), "claude-code", "", NOW)).toBe(true);
+});
+
 it("counts a refused account again once its window has reset", () => {
   const reset = account("claude", [window(1, NOW - 1, "rejected")], { status: "exhausted" });
   expect(hasUsageLeft(pool(reset), "claude-code", "claude-opus-5-5", NOW)).toBe(true);
