@@ -7,9 +7,10 @@ import {
   type PluginThreadEventPayloads,
 } from "@get-bb/plugin-sdk";
 import type { Logger, Message, Thread } from "chat";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { z } from "zod";
 import {
+  MAX_FILE_BYTES,
   removeFiles,
   saveFiles,
   threadFilesDir,
@@ -34,6 +35,7 @@ import {
   describeFiles,
   describeSlackError,
   extractBlocks,
+  extractFiles,
   parseBlocks,
   CHART_FAILED,
   isAuthError,
@@ -45,7 +47,9 @@ import {
   rootTs,
   threadHistory,
   authorName,
+  uploadFiles,
   type SlackConnection,
+  type UploadFile,
 } from "./slack";
 import { progressSchema, renderStatus } from "./status";
 import { openStore, slackKey, type Binding, type Task } from "./store";
@@ -366,6 +370,53 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       resolve(dirname(bb.storage.database().name), "slack-files"),
       key,
     );
+
+  /** Reads a file on the host of a bb thread's environment (else the server). */
+  const readHostFile = async (path: string, threadId: string | null) => {
+    const thread = threadId ? await bb.sdk.threads.get({ threadId }) : null;
+    const environment = thread?.environmentId
+      ? await bb.sdk.environments.get({ environmentId: thread.environmentId })
+      : null;
+    const file = await bb.sdk.files.read({
+      path,
+      ...(environment?.hostId ? { hostId: environment.hostId } : {}),
+    });
+    return Buffer.from(
+      file.content,
+      file.contentEncoding === "base64" ? "base64" : "utf8",
+    );
+  };
+
+  /**
+   * Reads the files a bb thread asked to upload to Slack. A file that is not
+   * an absolute path, cannot be read or is too large is reported in `errors`.
+   */
+  const readUploads = async (paths: string[], threadId: string | null) => {
+    const files: UploadFile[] = [];
+    const errors: string[] = [];
+    for (const path of paths) {
+      const name = basename(path);
+      if (!isAbsolute(path)) {
+        errors.push(`${path}: not an absolute path`);
+        continue;
+      }
+      try {
+        const data = await readHostFile(path, threadId);
+        if (data.byteLength > MAX_FILE_BYTES) {
+          errors.push(`${name}: larger than 25 MB`);
+        } else {
+          files.push({ name, data });
+        }
+      } catch (error) {
+        errors.push(`${name}: ${errorMessage(error)}`);
+      }
+    }
+    return { files, errors };
+  };
+
+  /** The note under a reply whose files could not all be attached. */
+  const filesNote = (errors: string[]) =>
+    `_(${errors.length === 1 ? "a file" : `${errors.length} files`} could not be attached: ${errors.join("; ")})_`;
 
   /** Each message as the agent reads it, with the files saved for it. */
   const describeWith =
@@ -1189,6 +1240,20 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         `Could not parse slack-blocks from ${bbThreadId}: ${reply.errors.join("; ")}`,
       );
     }
+    const attached =
+      agentReply && text
+        ? extractFiles(reply.text)
+        : { text: reply.text, paths: [] };
+    const uploads = await readUploads(attached.paths, bbThreadId);
+    if (uploads.errors.length > 0) {
+      bb.log.warn(
+        `Could not attach files from ${bbThreadId}: ${uploads.errors.join("; ")}`,
+      );
+    }
+    const body =
+      uploads.errors.length > 0
+        ? `${attached.text}\n\n${filesNote(uploads.errors)}`.trim()
+        : attached.text;
     const footer = agentReply && text ? await modelFooter(agentReply) : null;
     for (const binding of targets) {
       if (text) {
@@ -1196,7 +1261,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
           current,
           binding.channelId,
           binding.threadTs,
-          reply.text,
+          body,
           {
             footer,
             blocks: reply.blocks,
@@ -1210,6 +1275,23 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
               ),
           },
         );
+        if (uploads.files.length > 0) {
+          await uploadFiles(
+            current,
+            binding.channelId,
+            binding.threadTs,
+            uploads.files,
+          ).catch(async (error: unknown) => {
+            const detail = describeSlackError(error) ?? errorMessage(error);
+            bb.log.warn(`Could not upload files from ${bbThreadId}: ${detail}`);
+            await postMarkdown(
+              current,
+              binding.channelId,
+              binding.threadTs,
+              `_(files could not be attached: ${detail})_`,
+            );
+          });
+        }
       }
       if (agentReply) {
         const tasks = store.unpostedTasks(binding.slackKey);
@@ -1790,19 +1872,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       });
     }
     try {
-      const thread = ctx.threadId
-        ? await bb.sdk.threads.get({ threadId: ctx.threadId })
-        : null;
-      const environment = thread?.environmentId
-        ? await bb.sdk.environments.get({ environmentId: thread.environmentId })
-        : null;
-      const file = await bb.sdk.files.read({
-        path: absolute,
-        ...(environment?.hostId ? { hostId: environment.hostId } : {}),
-      });
-      return file.contentEncoding === "base64"
-        ? Buffer.from(file.content, "base64").toString("utf8")
-        : file.content;
+      return await readHostFile(absolute, ctx.threadId ?? null);
     } catch (error) {
       throw new PluginCliError(
         `Could not read ${absolute}: ${errorMessage(error)}`,
@@ -1860,6 +1930,12 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
               description:
                 "JSON file with an array of Block Kit blocks (charts, tables) to post under the text",
             },
+            file: {
+              type: "string",
+              repeatable: true,
+              description:
+                "File to upload in the post's thread (image, CSV, …), 25 MB at most; repeat for more",
+            },
             thread: {
               type: "string",
               description:
@@ -1907,9 +1983,19 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
             }
             const message = extractBlocks(input.options.text ?? "");
             const problems = [...message.errors];
+            const uploads: UploadFile[] = [];
+            for (const path of input.options.file ?? []) {
+              const data = await readInvokerFile(path, ctx);
+              if (data.byteLength > MAX_FILE_BYTES) {
+                throw new PluginCliError(`${path} is larger than 25 MB.`, {
+                  code: "invalid_value",
+                });
+              }
+              uploads.push({ name: basename(path), data });
+            }
             const file = input.options["blocks-file"];
             if (file) {
-              const json = await readInvokerFile(file, ctx);
+              const json = (await readInvokerFile(file, ctx)).toString("utf8");
               try {
                 message.blocks.push(...parseBlocks(json));
               } catch (error) {
@@ -1919,6 +2005,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
                 }
               }
             }
+            let filesError: string | null = null;
             // Its echo from Slack must not count as another system's post.
             const recorded = (async () => {
               const threadTs = await postMarkdown(
@@ -1943,6 +2030,17 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
                 throw new PluginCliError("The text is empty.", {
                   code: "empty_text",
                 });
+              }
+              if (uploads.length > 0) {
+                await uploadFiles(current, channelId, threadTs, uploads).catch(
+                  (error: unknown) => {
+                    filesError =
+                      describeSlackError(error) ?? errorMessage(error);
+                    bb.log.warn(
+                      `Could not upload the files of a post: ${filesError}`,
+                    );
+                  },
+                );
               }
               const link = await permalink(current, channelId, threadTs);
               const teamId = current.identity.teamId;
@@ -1986,6 +2084,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
               bbThreadId,
               bound,
               problems,
+              filesError,
             };
             return {
               exitCode: 0,
@@ -1995,7 +2094,9 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
                     bound
                       ? `Replies there that mention the bot continue bb thread ${bbThreadId}.`
                       : "The first reply there that mentions the bot starts a new bb thread."
-                  }\n${problems.map((problem) => `Warning: blocks not rendered: ${problem}\n`).join("")}`,
+                  }\n${problems.map((problem) => `Warning: blocks not rendered: ${problem}\n`).join("")}${
+                    filesError ? `Warning: files not attached: ${filesError}\n` : ""
+                  }`,
             };
           },
         }),
