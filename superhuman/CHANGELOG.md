@@ -3,6 +3,12 @@
 Newest version first. [Releases](../README.md#releases) explains when a change
 gets a new version. Each version is tagged `superhuman/v<version>`.
 
+## 0.1.34 (2026-12-11)
+
+- Brief Replies asks agents to reply in the language you write in, status
+  lines included, and to apply the Simplified Technical rules in that language.
+  It used to name Simplified Technical English, and agents drifted into English.
+
 ## 0.1.33 (2026-12-01)
 
 - Snooze has **Someday**, a snooze with no time. The thread stays hidden until

@@ -24,8 +24,8 @@ Superhuman-style speed for BB:
 - **UI Polish.** Icons in one tone and a thread bar without the external editor
   picker, with fixes for Safari's layout, for a Tesla's keyboard, and for inline
   visualizations in BB's iOS app.
-- **Brief Replies.** Agents answer in few words of plain English, after Andrej
-  Karpathy's advice, in threads started once it is on.
+- **Brief Replies.** Agents answer in few plain words, in the language you
+  write in, after Andrej Karpathy's advice, in threads started once it is on.
 
 Settings have a switch for each, all on by default except Hide Title Bar and
 Brief Replies.
