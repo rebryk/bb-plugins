@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.7
+
+- Upload images and other files to Slack: a `slack-files` fence in a final
+  reply (one absolute path per line) attaches its files under the reply, and
+  `bb slack-threads post --file <path>` uploads files in the post's thread.
+  Files are read on the host of the thread that sent them, 25 MB each, 10 per
+  message. Unreadable files and refused uploads are noted in Slack.
+- Request the Slack `files:write` scope.
+
 ## 0.1.6
 
 - Add the `fallbackProvider` and `fallbackModel` settings. While pooled

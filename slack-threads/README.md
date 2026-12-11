@@ -17,6 +17,11 @@ messages first. Files are removed when the coordinator thread is deleted.
 These paths belong to the BB server. Coordinators and workers need access to
 that machine's filesystem; files are not copied to remote execution hosts.
 
+Agents send images and other files back with a `slack-files` fence in their
+final reply (one absolute path per line), and `bb slack-threads post` takes
+`--file <path>`. Uploads go through `files.getUploadURLExternal` and
+`files.completeUploadExternal`, so the Slack app needs `files:write`.
+
 See the [agent guide](skills/slack-threads/SKILL.md) for commands and settings.
 
 ## Releases

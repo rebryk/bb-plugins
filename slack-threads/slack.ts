@@ -240,6 +240,80 @@ export function extractBlocks(markdown: string): {
   };
 }
 
+const FILES_FENCE = /```slack-files[^\n]*\n([\s\S]*?)```/gu;
+
+/**
+ * Takes the ```slack-files fences (one absolute file path per line) out of
+ * Markdown and returns the paths in order, each once.
+ */
+export function extractFiles(markdown: string): {
+  text: string;
+  paths: string[];
+} {
+  const paths = new Set<string>();
+  const text = markdown
+    .replace(FILES_FENCE, (_fence, body: string) => {
+      for (const line of body.split("\n")) {
+        if (line.trim()) paths.add(line.trim());
+      }
+      return "";
+    })
+    .trim();
+  return { text, paths: [...paths] };
+}
+
+/** A file to upload: its name in Slack and its bytes. */
+export interface UploadFile {
+  name: string;
+  data: Uint8Array;
+}
+
+/** Files Slack shares in one message at most. */
+const FILES_PER_MESSAGE = 10;
+
+/**
+ * Uploads files into a Slack thread, or at the top level when `threadTs` is
+ * empty: files.getUploadURLExternal gives each file a URL to send its bytes
+ * to, and files.completeUploadExternal shares them, up to 10 per message.
+ * Needs the `files:write` scope.
+ */
+export async function uploadFiles(
+  connection: SlackConnection,
+  channelId: string,
+  threadTs: string,
+  files: UploadFile[],
+): Promise<void> {
+  const client = connection.slack.webClient;
+  for (let start = 0; start < files.length; start += FILES_PER_MESSAGE) {
+    const uploaded: { id: string; title: string }[] = [];
+    for (const file of files.slice(start, start + FILES_PER_MESSAGE)) {
+      const { upload_url: url, file_id: id } =
+        await client.files.getUploadURLExternal({
+          filename: file.name,
+          length: file.data.byteLength,
+        });
+      if (!url || !id) {
+        throw new Error(`Slack gave no upload URL for ${file.name}`);
+      }
+      const response = await fetch(url, {
+        method: "POST",
+        body: new Uint8Array(file.data),
+      });
+      if (!response.ok) {
+        throw new Error(`Slack refused ${file.name}: HTTP ${response.status}`);
+      }
+      uploaded.push({ id, title: file.name });
+    }
+    const [first, ...rest] = uploaded;
+    if (!first) continue;
+    await client.files.completeUploadExternal({
+      files: [first, ...rest],
+      channel_id: channelId,
+      ...(threadTs ? { thread_ts: threadTs } : {}),
+    });
+  }
+}
+
 /** Slack's own account of a rejected call, safe to log. */
 export function describeSlackError(error: unknown): string | null {
   const data = (error as { data?: Record<string, unknown> } | null)?.data;

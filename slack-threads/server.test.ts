@@ -4,7 +4,7 @@ import { createFakePluginHost, makeThreadResponse } from "@get-bb/plugin-sdk/tes
 import type { Message, Thread } from "chat";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import plugin from "./server";
-import { connectSlack, isOwnPost, postMarkdown, type InboundHandler, type SlackConnection } from "./slack";
+import { connectSlack, isOwnPost, postMarkdown, uploadFiles, type InboundHandler, type SlackConnection } from "./slack";
 import { openStore } from "./store";
 import type { Interaction } from "./interactions";
 
@@ -18,6 +18,7 @@ vi.mock("./slack", async (original) => ({
     (args[4] as { onRoot?: (ts: string) => void } | undefined)?.onRoot?.("1731.5");
     return "1731.5";
   }),
+  uploadFiles: vi.fn(async () => {}),
 }));
 
 const message = (id: string, name: string, isMention = true): Message => ({
@@ -174,6 +175,51 @@ it("hands another system's post to a new bb thread and posts nothing on NO_REPLY
     thread: makeThreadResponse({ id: "thr_test" }), lastAssistantText: "Real incident",
   });
   expect(postMarkdown).toHaveBeenCalledWith(connection, "C1", "1731.1", "Real incident", expect.anything());
+});
+
+it("uploads the files of a slack-files fence under the reply and notes the ones it cannot read", async () => {
+  await inbound(connection, thread, [message("1731.1", "first.png")], "mention");
+  const stub = host.harness.inspection.sdk.stub;
+  stub("threads.defaultExecutionOptions", async () => null);
+  stub("plugins.callRpc", async () => null);
+  stub("threads.get", async () => makeThreadResponse({ id: "thr_test", environmentId: "env_test" }));
+  stub("environments.get", async () => ({ id: "env_test", hostId: "host_remote" }));
+  const read = vi.fn(async ({ path }: { path: string }) => {
+    if (path !== "/shots/persona.png") throw new Error("ENOENT");
+    return { path, content: Buffer.from("png").toString("base64"), contentEncoding: "base64", sha256: "", sizeBytes: 3 };
+  });
+  stub("files.read", read);
+  vi.mocked(postMarkdown).mockClear();
+
+  await host.harness.behavior.emitThreadEvent("thread.idle", {
+    thread: makeThreadResponse({ id: "thr_test" }),
+    lastAssistantText: "Screenshot:\n\n```slack-files\n/shots/persona.png\n/shots/missing.png\nrelative.png\n```",
+  });
+
+  expect(read).toHaveBeenCalledWith({ path: "/shots/persona.png", hostId: "host_remote" });
+  expect(postMarkdown).toHaveBeenCalledWith(
+    connection, "C1", "1731.1",
+    "Screenshot:\n\n_(2 files could not be attached: missing.png: ENOENT; relative.png: not an absolute path)_",
+    expect.anything(),
+  );
+  expect(uploadFiles).toHaveBeenCalledWith(connection, "C1", "1731.1", [
+    { name: "persona.png", data: Buffer.from("png") },
+  ]);
+  expect(vi.mocked(postMarkdown).mock.invocationCallOrder[0])
+    .toBeLessThan(vi.mocked(uploadFiles).mock.invocationCallOrder[0]!);
+});
+
+it("posts --file uploads in the thread of a new post", async () => {
+  host.harness.inspection.sdk.stub("files.read", async ({ path }: { path: string }) => ({
+    path, content: "a,b", contentEncoding: "utf8", sha256: "", sizeBytes: 3,
+  }));
+  const posted = await host.harness.behavior.runCli([
+    "post", "--channel", "C0GENERAL", "--text", "Report", "--file", "/tmp/report.csv",
+  ]);
+  expect(posted.exitCode).toBe(0);
+  expect(uploadFiles).toHaveBeenCalledWith(connection, "C0GENERAL", "1731.5", [
+    { name: "report.csv", data: Buffer.from("a,b") },
+  ]);
 });
 
 describe("fallback provider", () => {
