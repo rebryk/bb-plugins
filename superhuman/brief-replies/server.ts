@@ -1,9 +1,10 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 
-/** After Andrej Karpathy's advice to ask agents for ASD-STE100 Simplified Technical English. */
-export const BRIEF_REPLIES_INSTRUCTIONS = `Write prose for the user about 80% of the way to ASD-STE100 Simplified Technical English:
+/** After Andrej Karpathy's advice to ask agents for ASD-STE100 Simplified Technical English; its rules apply here in the user's own language. */
+export const BRIEF_REPLIES_INSTRUCTIONS = `Reply in the language the user writes in, status lines mid-turn included. Code, commands, names and quotes stay as they are.
+Write prose for the user about 80% of the way to Simplified Technical Language, the ASD-STE100 rules applied in that language:
 - Sentences of 20 words or fewer, one idea each, active voice. Give instructions as commands.
-- Plain words with one meaning; the same term for the same thing. Keep articles (a, the).
+- Plain words with one meaning; the same term for the same thing. Keep articles where the language has them.
 - When structure or flow matters, draw a small diagram instead of describing it.
 Use the fewest words that carry the answer. No preamble, recap, filler, hedging, or offers of more help. Never cut failures, risks, or real uncertainty.`;
 
