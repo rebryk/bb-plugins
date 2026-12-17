@@ -142,6 +142,7 @@ it("marks the page while a field has the keyboard open, as on Android", () => {
     query.includes("orientation") ? Object.assign(new EventTarget(), { matches: false }) : phone,
   ) as unknown as typeof window.matchMedia;
   const open = () => document.documentElement.hasAttribute("data-phone-keyboard");
+  Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: 800 });
   const stop = startPhoneLayout(document);
   try {
     // A field with the focus but no keyboard yet, as with a hardware keyboard.
@@ -152,12 +153,19 @@ it("marks the page while a field has the keyboard open, as on Android", () => {
     expect(open()).toBe(true);
     message().blur();
     expect(open()).toBe(false);
+    // A file picker takes no keyboard, even when the page shrinks under its sheet.
+    const picker = document.body.appendChild(Object.assign(document.createElement("input"), { type: "file" }));
+    picker.focus();
+    view.dispatchEvent(new Event("resize"));
+    expect(open()).toBe(false);
+    picker.remove();
     // A short viewport without a field, as with the browser's own panels.
     view.dispatchEvent(new Event("resize"));
     expect(open()).toBe(false);
   } finally {
     stop();
     vi.unstubAllGlobals();
+    delete (document.documentElement as { clientHeight?: number }).clientHeight;
   }
   expect(open()).toBe(false);
 });

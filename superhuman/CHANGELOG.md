@@ -14,7 +14,8 @@ gets a new version. Each version is tagged `superhuman/v<version>`.
   end with a microphone: a tap starts a voice message, another tap sends it,
   and a long press switches to typing and back. While an agent's question has
   its Other… field open, a voice message goes into that field. Attach files
-  sits above the microphone, and the box shows while it holds files. Stop run
+  sits above the microphone, and the box shows with BB's Send while it holds
+  files. Stop run
   joins the thread's buttons, and New thread moves to the thread's menu.
 - The right panel's tabs, the thread list's footer, with the plan limits, and
   another page's bar, such as the path in Settings, float at the foot as glass

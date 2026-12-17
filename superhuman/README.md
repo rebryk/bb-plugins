@@ -71,7 +71,8 @@ the microphone starts a voice message and another tap sends it. While an
 agent's question has its Other… field open, the words go into that field
 instead. A long press switches to typing, which shows the box and makes the
 circle send it, and another long press switches back. Files you attach show
-in the box and go with the next message, voice or typed. The home page's
+in the box with BB's Send, to send them alone, or go with the next voice
+message. The home page's
 strip ends with the same buttons, for a new thread. New thread moves to the
 thread's menu. The right panel's tabs stay a row, a glass bar at its foot,
 and the strip holds Hide right panel and New tab. The thread list's footer,

@@ -10,9 +10,10 @@ const NEAR_SQUARE = 0.6;
 // page lays out 767px wide and the screen scales it up, a little larger.
 const PHONE_WIDTH = 767;
 const FIT_UP_TO = 1024;
-// What takes the keyboard: BB's message box, a terminal, a search field.
+// What takes the keyboard: BB's message box, a terminal, a search field, not
+// a file picker or a checkbox.
 const TYPING =
-  'input, textarea, [contenteditable]:not([contenteditable="false"])';
+  'input:not([type="file"], [type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"]), textarea, [contenteditable]:not([contenteditable="false"])';
 // The keyboard leaves the page well under this share of its full height.
 const KEYBOARD = 0.75;
 
@@ -80,25 +81,16 @@ export function startPhoneLayout(doc: Document): () => void {
  * Marks the page while the on-screen keyboard is open, so the bars can give
  * the page their room. BB tells only of an iPhone's, by setting
  * --bb-safe-area-bottom on <body>; elsewhere, as on Android, the keyboard
- * shows as a visual viewport much shorter than it has been in this
- * orientation, while a field has the focus. The page's own height, not the
- * screen's, also suits a window that shares the screen.
+ * shows as a visual viewport much shorter than the page, while a field has
+ * the focus. Turning or folding the phone changes both, so neither fakes it.
  */
 function startKeyboardMark(doc: Document, win: Window): () => void {
   const view = win.visualViewport;
   if (!view) return () => {};
   const root = doc.documentElement;
-  const landscape = win.matchMedia("(orientation: landscape)");
-  let turned = landscape.matches;
-  let tallest = 0;
   const sync = () => {
-    if (landscape.matches !== turned) {
-      turned = landscape.matches;
-      tallest = 0;
-    }
-    tallest = Math.max(tallest, view.height);
     const typing = !!doc.activeElement?.matches(TYPING);
-    const open = typing && view.height < tallest * KEYBOARD;
+    const open = typing && view.height < root.clientHeight * KEYBOARD;
     if (root.hasAttribute("data-phone-keyboard") !== open) {
       root.toggleAttribute("data-phone-keyboard", open);
     }
