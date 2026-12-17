@@ -1,4 +1,10 @@
 export const PHONE = "(width < 48rem) and (pointer: coarse)";
+// The page's mark for a touch screen near square, such as a foldable's in every
+// pose or a tablet's: app.css gives each surface's buttons a column at the
+// right there. The screen's own sides decide, which the keyboard and turning
+// the phone don't change; an ordinary phone's are about 0.46.
+export const COLUMN = "data-phone-column";
+const NEAR_SQUARE = 0.6;
 // What takes the keyboard: BB's message box, a terminal, a search field.
 const TYPING =
   'input, textarea, [contenteditable]:not([contenteditable="false"])';
@@ -6,23 +12,36 @@ const TYPING =
 const KEYBOARD = 0.75;
 
 /**
- * Marks the page for app.css and slide.css while it is a phone's, until the
- * returned function runs. The styles read only this mark, so the layout
- * follows the screen as it turns or a window resizes.
+ * Marks the page for app.css and slide.css while it is a phone's, and while
+ * its screen is near square, until the returned function runs. The styles
+ * read only these marks, so the layout follows the screen as it turns or a
+ * window resizes.
  */
 export function startPhoneLayout(doc: Document): () => void {
   const win = doc.defaultView;
   if (!win) return () => {};
   const root = doc.documentElement;
   const phone = win.matchMedia(PHONE);
-  const sync = () => root.toggleAttribute("data-phone-layout", phone.matches);
+  const touch = win.matchMedia("(pointer: coarse)");
+  const sync = () => {
+    const { width, height } = win.screen;
+    const square = Math.min(width, height) / Math.max(width, height) >= NEAR_SQUARE;
+    root.toggleAttribute("data-phone-layout", phone.matches);
+    root.toggleAttribute(COLUMN, touch.matches && square);
+  };
   phone.addEventListener("change", sync);
+  touch.addEventListener("change", sync);
+  // Unfolding a foldable moves the page to another screen.
+  win.addEventListener("resize", sync);
   sync();
   const stopKeyboard = startKeyboardMark(doc, win);
   return () => {
     phone.removeEventListener("change", sync);
+    touch.removeEventListener("change", sync);
+    win.removeEventListener("resize", sync);
     stopKeyboard();
     root.removeAttribute("data-phone-layout");
+    root.removeAttribute(COLUMN);
   };
 }
 

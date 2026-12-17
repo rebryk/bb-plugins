@@ -19,6 +19,8 @@ Superhuman-style speed for BB:
   hidden in its thread until its words change.
 - **Mobile Layout.** Bottom bars, edge swipes, and haptics on phones, with a
   fixed interface scale and pinch-to-zoom images. Thread titles stay hidden.
+  On a near-square screen, such as a foldable's, one glass column of buttons
+  at the right, with a microphone: tap to talk, hold to type.
 - **Hide Title Bar.** In the macOS desktop app, no top row with back, forward,
   and the sidebar button; their shortcuts still work.
 - **UI Polish.** Icons in one tone and a thread bar without the external editor
@@ -55,6 +57,19 @@ the right panel with swipes from the screen's edges, and hides the bars while
 the keyboard is open, leaving a terminal's row of keys above it. A swipe down a
 terminal hides the keyboard. The home page gets a card too, below the message
 box, for the right panel's button and what plugins put below the box.
+
+On a near-square touch screen, such as a foldable's in any pose or a
+tablet's, Mobile Layout puts each screen's buttons in one column at the right,
+in glass circles and capsules on the status bar's center line. A thread's
+column has the thread list's button at the top, a capsule with the thread's
+buttons and its menu, and a microphone at the bottom: a tap starts a voice
+message, another tap sends it, and a long press opens the message box for
+typing. New thread moves to the thread's menu. On a phone's layout the
+thread list, the right panel, and the home page keep the same column for their
+own buttons, and the thread list leaves out the plan limits. Where BB lays the
+page out for a desktop, as on an open foldable on its side, the thread's
+column stands at the thread's right edge, beside the right panel when it is
+open, and the thread list and the right panel keep BB's own look.
 
 Dismiss Cards keeps a card hidden through a new count or running time, and
 only in the browser where you hid it. The background card comes back when

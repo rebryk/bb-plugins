@@ -53,7 +53,7 @@ export default async function plugin(bb: BbPluginApi) {
       type: "boolean",
       label: "Mobile Layout",
       description:
-        "Mobile bars and gestures, haptics, and a fixed interface scale. Images still zoom.",
+        "Mobile bars and gestures, haptics, and a fixed interface scale; on a near-square screen, a column of buttons and a tap-to-talk microphone. Images still zoom.",
       default: true,
     },
     hideTitleBar: {
