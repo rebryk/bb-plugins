@@ -58,28 +58,27 @@ the keyboard is open, leaving a terminal's row of keys above it. A swipe down a
 terminal hides the keyboard. The home page gets a card too, below the message
 box, for the right panel's button and what plugins put below the box.
 
-On a near-square touch screen, such as a foldable's in any pose or a
-tablet's, Mobile Layout puts the buttons of whatever is in front, a thread,
-the thread list, the right panel, or the home page, in one strip at the right:
-glass circles and a capsule on the status bar's center line. The strip stays
-put while the list or the panel slides over the page; its buttons fade into
-the new ones and its capsule grows or shrinks as far as the slide has gone.
-Pages take the whole screen, top included. A thread's strip has the thread
-list's button, the thread's menu, its other buttons, Stop run while the agent
-works, Attach files, and a microphone. The message box stays hidden: a tap on
-the microphone starts a voice message and another tap sends it. While an
-agent's question has its Other… field open, the words go into that field
-instead. A long press switches to typing, which shows the box and makes the
-circle send it, and another long press switches back. Files you attach show
-in the box with BB's Send, to send them alone, or go with the next voice
-message. The home page's
-strip ends with the same buttons, for a new thread. New thread moves to the
-thread's menu. The right panel's tabs stay a row, a glass bar at its foot,
-and the strip holds Hide right panel and New tab. The thread list's footer,
-with the plan limits, and another page's bar, such as the path in Settings,
-float at the bottom as glass bars, and an open foldable on its side keeps the
-phone layout, a little larger. On a phone the counts of running servers
-and shared ports below the home page's message box are left out.
+On a near-square touch screen, such as a foldable's in any pose or a tablet's,
+Mobile Layout puts the buttons of whatever is in front, a thread, the thread
+list, the right panel, or the home page, in one strip at the right: glass
+circles and a capsule on the status bar's center line. The strip stays put while
+the list or the panel slides over the page; its buttons fade into the new ones
+and its capsule grows or shrinks as far as the slide has gone. Pages take the
+whole screen, top included. A thread's strip has the thread list's button, the
+thread's menu, its other buttons, Stop run while the agent works, Attach files,
+and a microphone. The message box stays hidden: a tap on the microphone starts a
+voice message and another tap sends it. While an agent's question has its Other…
+field open, the words go into that field instead. A long press switches to
+typing, which shows the box and makes the circle send it, and another long press
+switches back. Files you attach show in the box with BB's Send, to send them
+alone, or go with the next voice message. The home page's strip ends with the
+same buttons, for a new thread. New thread moves to the thread's menu. The right
+panel's tabs stay a row, a glass bar at its foot, and the strip holds Hide right
+panel and New tab. The thread list's footer, with the plan limits, and another
+page's bar, such as the path in Settings, float at the bottom as glass bars, and
+an open foldable on its side keeps the phone layout, a little larger. On a phone
+the counts of running servers and shared ports below the home page's message box
+are left out.
 
 Dismiss Cards keeps a card hidden through a new count or running time, and
 only in the browser where you hid it. The background card comes back when
