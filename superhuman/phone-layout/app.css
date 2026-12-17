@@ -648,16 +648,6 @@ html[data-phone-column] {
     }
   }
 
-  /* While the microphone records, only its circle shows. */
-  [data-phone-strip]:has([data-layer="base"] [data-phase="recording"]) {
-    --phone-layout-recording: 1;
-  }
-
-  @container style(--phone-layout-recording: 1) {
-    [data-strip-slot]:not([data-strip-slot="bottom"]) {
-      visibility: hidden;
-    }
-  }
 
   [data-strip-slot="capsule"] {
     height: calc(
@@ -756,15 +746,10 @@ html[data-phone-column] {
     }
 
     /* A badge sits at the button's corner, clear of the capsule's round ends. */
-    > span:not([data-icon-root]):empty {
+    > span:not([data-icon-root]) {
       position: absolute;
-      top: 9px !important;
-      right: 9px !important;
-    }
-
-    > span.absolute:not(:empty) {
-      top: 4px !important;
-      right: 3px !important;
+      top: 6px !important;
+      right: 6px !important;
     }
 
     /* The right panel's previous and next tab point up and down. */
@@ -877,6 +862,11 @@ html[data-phone-column] {
         grid-column: 1;
       }
 
+      /* BB clips the footer's row, which would cut the bar's shadow off. */
+      [data-testid="sidebar-footer-body"] {
+        clip-path: none;
+      }
+
       [data-sidebar="footer"] {
         min-height: 0;
         /* BB already keeps the room for the home indicator below the list. */
@@ -894,7 +884,10 @@ html[data-phone-column] {
           box-shadow: var(--phone-layout-glass-shadow);
         }
 
+        /* Round buttons, as in the strip; one with a label, as a plan's use, a pill. */
         :is(button, a) {
+          justify-content: center;
+          min-width: calc(var(--phone-layout-circle) - 2 * var(--phone-layout-capsule-padding));
           min-height: calc(var(--phone-layout-circle) - 2 * var(--phone-layout-capsule-padding));
           border-radius: 999px;
         }
