@@ -65,12 +65,12 @@ function markPane() {
 }
 
 /**
- * The strip's main action on a thread and on the home page. A long press
- * switches between voice and typing. In voice, a tap starts a voice message
- * and another tap sends it, as a reply or a new thread; in typing, the
- * message box shows and a tap sends what it holds. It drives BB's own
- * controls in the message box, which app.css hides: Start voice input, the
- * recording bar's Send voice input, and Send.
+ * The strip's main action on a thread and on the home page: a tap starts a
+ * voice message and another tap sends it, as a reply or a new thread, with
+ * whatever the message box holds. A long press shows the box for typing, or
+ * hides it again; the strip's Send sends what it holds without a voice
+ * message. It drives BB's own microphone in the box, which app.css hides:
+ * Start voice input, then the recording bar's Send voice input.
  */
 export function VoiceButton() {
   const [phase, setPhaseState] = useState<Phase>("idle");
@@ -191,16 +191,8 @@ export function VoiceButton() {
     focusBox();
   };
 
-  /** Sends the box's text; an empty box, or a run BB would stop instead, gets the caret. */
-  const sendText = () => {
-    const submit = box()?.querySelector<HTMLButtonElement>("button[data-promptbox-submit-action]");
-    if (!submit || submit.disabled || submit.getAttribute("aria-label") === "Stop run") return focusBox();
-    submit.click();
-  };
-
   const tapped = () => {
     tap(window);
-    if (typingMode) return sendText();
     const phase = current.current;
     if (phase === "idle") {
       const mic = control(START);
@@ -229,8 +221,8 @@ export function VoiceButton() {
   return (
     <button
       type="button"
-      aria-label={typing ? "Send message" : listening ? "Send voice message" : "Voice message"}
-      title={typing ? "Tap to send, hold for voice" : "Tap to talk, hold to type"}
+      aria-label={listening ? "Send voice message" : "Voice message"}
+      title={typing ? "Tap to talk, hold to hide the box" : "Tap to talk, hold to type"}
       aria-busy={phase === "sending" || undefined}
       data-phase={listening ? "recording" : phase}
       onPointerDown={(event) => {
@@ -270,7 +262,7 @@ export function VoiceButton() {
       }}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <Icon name={typing || listening ? "ArrowUp" : "Mic"} aria-hidden />
+      <Icon name={listening ? "ArrowUp" : "Mic"} aria-hidden />
     </button>
   );
 }

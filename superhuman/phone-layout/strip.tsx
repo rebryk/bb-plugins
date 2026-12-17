@@ -9,7 +9,7 @@ import { AttachButton, VoiceButton } from "./voice";
  * taps the button, which app.css hides where it was.
  */
 type Stand = { selector: string; label: string; html: string; pressed: boolean; disabled: boolean; menu: boolean };
-type Layer = { top?: Stand; capsule: Stand[]; bottom?: Stand; voice?: boolean };
+type Layer = { top?: Stand; capsule: Stand[]; send?: Stand; bottom?: Stand; voice?: boolean };
 // The page underneath, a thread or the home page, and what can slide over it.
 type Layers = { base: Layer | null; list: Layer | null; panel: Layer | null };
 type Model = Layers & { key: string };
@@ -19,6 +19,10 @@ const CHROME = '[data-testid="thread-secondary-panel-top-chrome"]';
 const HEADER = 'header > [data-testid="app-page-header-content-row"]';
 // A thread's header buttons that have no place in the strip.
 const LEFT_OUT = /^(Close pane|Scroll to top|Open folder in|Choose another app|New thread)/;
+// BB's Send in a message box while it holds something to send, not while it
+// records, nor its Stop run or the microphone BB puts there when it's empty.
+const SEND =
+  'form[data-promptbox]:not([data-promptbox-voice-active]) button[data-promptbox-submit-action]:enabled:not([aria-label="Stop run"], [aria-label="Start voice input"])';
 const WIDE = "(width >= 48rem)";
 // The counts of running servers and shared ports, which a phone leaves out.
 const RUNNING = '[role="group"][aria-label="Running and shared"]';
@@ -62,12 +66,14 @@ function readBase(): Layer | null {
     const stop = stand(`${scope}[data-thread-window] form[data-promptbox] button[aria-label="Stop run"]`);
     // Upside down, so the thread's menu tops the capsule and Stop run sits by the microphone.
     const capsule = present([stop, ...labels.map((label) => stand(labelled(header, label)))]).reverse();
-    return { top: trigger, capsule, voice: true };
+    const send = stand(`${scope}[data-thread-window] ${SEND}`) ?? undefined;
+    return { top: trigger, capsule, send, voice: true };
   }
   if (document.querySelector('[data-testid="root-compose-compact-home"]'))
     return {
       top: trigger,
       capsule: present([stand('[data-pane-content] > div.fixed > button[aria-label*="right panel"]')]),
+      send: stand(`[data-testid="root-compose-compact-home"] ${SEND}`) ?? undefined,
       voice: true,
     };
   // Any other page still opens the thread list from the strip.
@@ -101,7 +107,7 @@ function read(): Model {
   const layers = { base: readBase(), list: readList(), panel: readPanel() };
   const flat = (layer: Layer | null) =>
     layer &&
-    [layer.voice, ...[layer.top, ...layer.capsule, layer.bottom].map((s) => s && [s.selector, s.pressed, s.disabled, s.html])];
+    [layer.voice, ...[layer.top, ...layer.capsule, layer.send, layer.bottom].map((s) => s && [s.selector, s.pressed, s.disabled, s.html])];
   return { ...layers, key: JSON.stringify([location.pathname, ...Object.values(layers).map(flat)]) };
 }
 
@@ -246,7 +252,7 @@ function useSlide(strip: RefObject<HTMLDivElement | null>, on: boolean) {
 }
 
 /** One slot of the strip, holding the page's buttons and those of each surface that can slide over it. */
-function Slot({ kind, layers }: { kind: "top" | "capsule" | "attach" | "bottom"; layers: Layers }) {
+function Slot({ kind, layers }: { kind: "top" | "capsule" | "attach" | "send" | "bottom"; layers: Layers }) {
   const count = (layer: Layer | null) =>
     !layer
       ? 0
@@ -256,7 +262,9 @@ function Slot({ kind, layers }: { kind: "top" | "capsule" | "attach" | "bottom";
           ? +!!layer.top
           : kind === "attach"
             ? +!!layer.voice
-            : +!!(layer.bottom || layer.voice);
+            : kind === "send"
+              ? +!!layer.send
+              : +!!(layer.bottom || layer.voice);
   const style = { "--na": count(layers.base), "--nl": count(layers.list), "--np": count(layers.panel) } as CSSProperties;
   return (
     <div data-strip-slot={kind} style={style}>
@@ -269,6 +277,8 @@ function Slot({ kind, layers }: { kind: "top" | "capsule" | "attach" | "bottom";
               layer.capsule.map((item) => <Button key={item.label} item={item} />)
             ) : kind === "attach" ? (
               layer.voice && <AttachButton />
+            ) : kind === "send" ? (
+              layer.send && <Button item={layer.send} />
             ) : layer.voice ? (
               <VoiceButton key={location.pathname} />
             ) : (
@@ -285,7 +295,8 @@ function Slot({ kind, layers }: { kind: "top" | "capsule" | "attach" | "bottom";
  * that stays put while the thread list or the right panel slides over the
  * page: a navigation circle on top, a capsule of the surface's buttons, and
  * its main action at the bottom, under Attach files on a thread and the home
- * page. As the list or the panel comes over, under
+ * page, and Send while their message box holds something to send. As the
+ * list or the panel comes over, under
  * a finger or on its own, the page's buttons fade into its, and the capsule
  * grows or shrinks to them, as far as the slide has gone.
  */
@@ -298,7 +309,7 @@ export function Strip() {
   const { base, list, panel } = model;
   return (
     <div ref={ref} data-phone-strip="" data-front="base">
-      {(["top", "capsule", "attach", "bottom"] as const).map((kind) => (
+      {(["top", "capsule", "attach", "send", "bottom"] as const).map((kind) => (
         <Slot key={kind} kind={kind} layers={{ base, list, panel }} />
       ))}
     </div>

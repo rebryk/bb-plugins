@@ -103,15 +103,23 @@ function startKeyboardMark(doc: Document, win: Window): () => void {
     if (root.hasAttribute("data-phone-keyboard") !== open) {
       root.toggleAttribute("data-phone-keyboard", open);
     }
+    // How much of the page's foot the keyboard covers, where the page doesn't
+    // shrink with it, as on iOS: app.css stands the strip above it, as BB
+    // moves its own page.
+    const covered = open ? Math.max(0, root.clientHeight - view.offsetTop - view.height) : 0;
+    root.style.setProperty("--phone-layout-keyboard-inset", `${Math.round(covered)}px`);
   };
   view.addEventListener("resize", sync);
+  view.addEventListener("scroll", sync);
   doc.addEventListener("focusin", sync);
   doc.addEventListener("focusout", sync);
   sync();
   return () => {
     view.removeEventListener("resize", sync);
+    view.removeEventListener("scroll", sync);
     doc.removeEventListener("focusin", sync);
     doc.removeEventListener("focusout", sync);
     root.removeAttribute("data-phone-keyboard");
+    root.style.removeProperty("--phone-layout-keyboard-inset");
   };
 }

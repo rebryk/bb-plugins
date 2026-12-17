@@ -592,8 +592,14 @@ html[data-phone-column] {
     position: fixed;
     z-index: 49;
     right: var(--phone-layout-circle-edge);
-    /* Read here, so it rises with BB's room for an iPhone's keyboard, which BB sets on <body>. */
-    bottom: max(var(--phone-layout-card-inset), var(--bb-safe-area-bottom, env(safe-area-inset-bottom, 0px)));
+    /*
+     * Read here, as BB sets its room for the home indicator on <body> too,
+     * and above the keyboard where it covers the page's foot.
+     */
+    bottom: calc(
+      max(var(--phone-layout-card-inset), var(--bb-safe-area-bottom, env(safe-area-inset-bottom, 0px))) +
+        var(--phone-layout-keyboard-inset, 0px)
+    );
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -630,18 +636,21 @@ html[data-phone-column] {
     margin-bottom: calc(var(--k) * var(--phone-layout-group-gap));
   }
 
-  :is([data-strip-slot="attach"], [data-strip-slot="bottom"]) {
+  :is([data-strip-slot="attach"], [data-strip-slot="send"], [data-strip-slot="bottom"]) {
     height: calc(var(--k) * var(--phone-layout-circle));
     margin-top: calc(var(--k) * var(--phone-layout-group-gap));
   }
 
-  [data-strip-slot="bottom"] {
-    /* Every surface's main action: filled with the text's color; red while the thread's microphone records. */
+  /* Every surface's main action, and Send: filled with the text's color. */
+  :is([data-strip-slot="send"], [data-strip-slot="bottom"]) {
     color: var(--background);
     background-color: var(--foreground);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
 
+  /* The microphone turns red while it records. */
+  [data-strip-slot="bottom"] {
     [data-phase="recording"] {
       color: #fff;
       background-color: var(--destructive, #e5484d);
@@ -758,7 +767,7 @@ html[data-phone-column] {
   }
 
   /* A circle's button fills it and shows its icon alone; the label stays for screen readers. */
-  :is([data-strip-slot="top"], [data-strip-slot="attach"], [data-strip-slot="bottom"]) button {
+  :is([data-strip-slot="top"], [data-strip-slot="attach"], [data-strip-slot="send"], [data-strip-slot="bottom"]) button {
     width: var(--phone-layout-circle);
     height: var(--phone-layout-circle);
     color: inherit;
@@ -821,8 +830,8 @@ html[data-phone-column] {
    * mode, which a long press on the strip's microphone turns on and off and
    * which marks the box's page, and while it holds files, shown uploading,
    * with a Remove button each or, in a compact box, as a count; they go with
-   * the next voice message, or alone with BB's Send, which shows then. A
-   * draft waits in the box meanwhile. Voice messages record and
+   * the next voice message, or with the strip's Send. A draft waits in the
+   * box meanwhile. Voice messages record and
    * send without it, recording bar and all. Everything around it stays, such
    * as an agent's question or a new thread's project. BB's own microphone,
    * Send and Stop run go: the strip has them.
@@ -836,17 +845,6 @@ html[data-phone-column] {
     display: none;
   }
 
-  form[data-promptbox]:has(button[aria-label^="Remove "], [aria-label^="Uploading "], [data-promptbox-attachments]) {
-    --phone-layout-files: 1;
-  }
-
-  @container style(--phone-layout-files: 1) {
-    :is([data-thread-window], [data-testid="root-compose-compact-home"])
-      form[data-promptbox]
-      [data-promptbox-submit-group] {
-      display: flex;
-    }
-  }
 
   /*
    * What BB shows above a thread's box, such as the thread's outline, ends
@@ -1000,10 +998,10 @@ html[data-phone-column] {
 
   /*
    * While the keyboard is up, as layout.ts tells, only the strip's main
-   * action and Attach files stay, above it, and the message box shows BB's
-   * Stop run while the agent works.
+   * action, Send and Attach files stay, above it, and the message box shows
+   * BB's Stop run while the agent works.
    */
-  &[data-phone-keyboard] [data-phone-strip] [data-strip-slot]:not([data-strip-slot="attach"], [data-strip-slot="bottom"]) {
+  &[data-phone-keyboard] [data-phone-strip] [data-strip-slot]:is([data-strip-slot="top"], [data-strip-slot="capsule"]) {
     display: none;
   }
 
