@@ -135,7 +135,7 @@ function go(path: string) {
   if (!path.startsWith("/settings")) list?.remove();
 }
 
-it("marks the page while a field has the keyboard open, as on Android", () => {
+it("marks the page while a field has the keyboard open, as on Android", async () => {
   const view = Object.assign(new EventTarget(), { height: 800, width: 400, scale: 1 });
   vi.stubGlobal("visualViewport", view);
   window.matchMedia = vi.fn((query: string) =>
@@ -151,6 +151,7 @@ it("marks the page while a field has the keyboard open, as on Android", () => {
     view.dispatchEvent(new Event("resize"));
     expect(open()).toBe(true);
     message().blur();
+    await settle();
     expect(open()).toBe(false);
     // Folding the phone shortens the page without a keyboard.
     view.height = 800;
@@ -160,6 +161,7 @@ it("marks the page while a field has the keyboard open, as on Android", () => {
     view.dispatchEvent(new Event("resize"));
     expect(open()).toBe(false);
     message().blur();
+    await settle();
     // A file picker takes no keyboard, even when the page shrinks under its sheet.
     const picker = document.body.appendChild(Object.assign(document.createElement("input"), { type: "file" }));
     picker.focus();

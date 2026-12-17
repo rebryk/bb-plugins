@@ -164,14 +164,17 @@ function useModel(on: boolean) {
       setModel(next);
     };
     // A streaming reply changes the messages every frame and nothing the
-    // strip shows lives there but the message box's Stop run, nor in the
-    // strip itself.
+    // strip shows lives there but the message box's Send and Stop run, nor
+    // in the strip itself.
     const observer = new MutationObserver((records) => {
       if (frame) return;
       const messages = document.querySelector("[data-thread-window] [data-page-scroll-viewport]");
-      const submit = messages?.querySelector("[data-promptbox-submit-group]");
+      const composer = messages?.querySelector("[data-app-composer]");
       const strip = document.querySelector("[data-phone-strip]");
-      const quiet = (node: Node) => (messages?.contains(node) && !submit?.contains(node)) || strip?.contains(node);
+      // The message box counts, for its Send and Stop run, but not the text typed in it.
+      const quiet = (node: Node) =>
+        strip?.contains(node) ||
+        (messages?.contains(node) && (!composer?.contains(node) || !!(node as Element).closest?.('[contenteditable="true"]')));
       if (records.every((r) => quiet(r.target))) return;
       frame = requestAnimationFrame(update);
     });
@@ -179,7 +182,17 @@ function useModel(on: boolean) {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["data-state", "data-focused", "aria-pressed", "aria-current", "aria-disabled", "aria-label", "disabled", "class"],
+      attributeFilter: [
+        "data-state",
+        "data-focused",
+        "data-promptbox-voice-active",
+        "aria-pressed",
+        "aria-current",
+        "aria-disabled",
+        "aria-label",
+        "disabled",
+        "class",
+      ],
     });
     update();
     return () => {

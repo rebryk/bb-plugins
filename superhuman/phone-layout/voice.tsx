@@ -77,10 +77,8 @@ export function VoiceButton() {
   const [typing, setTypingState] = useState(typingMode);
   const current = useRef<Phase>("idle");
   const press = useRef<Press | null>(null);
-  // A tap that came before BB's recording started sends it once it has; a
-  // switch to typing meanwhile drops it once BB lets it be cancelled.
+  // A tap that came before BB's recording started sends it once it has.
   const sendOnStart = useRef(false);
-  const dropOnStart = useRef(false);
   const startedAt = useRef(0);
   // Where a recording started, a message box or a question: its sends and cancels stay there.
   const recordingIn = useRef<HTMLElement | null>(null);
@@ -108,7 +106,6 @@ export function VoiceButton() {
       if (recordingIn.current && !recordingIn.current.isConnected) {
         recordingIn.current = null;
         sendOnStart.current = false;
-        dropOnStart.current = false;
         setPhase("idle");
         return;
       }
@@ -117,14 +114,6 @@ export function VoiceButton() {
       const active = at?.matches("form") ? at.hasAttribute(VOICE_ACTIVE) : !!at?.querySelector(CANCEL);
       const send = control(SEND);
       const phase = current.current;
-      if (active && dropOnStart.current) {
-        const cancel = control(CANCEL);
-        if (!cancel) return;
-        dropOnStart.current = false;
-        recordingIn.current = null;
-        cancel.click();
-        return;
-      }
       if (active) {
         if (phase === "recording" || phase === "sending" || !send || send.disabled) {
           if (phase === "idle") setPhase("recording");
@@ -142,9 +131,6 @@ export function VoiceButton() {
         sendOnStart.current = false;
         recordingIn.current = null;
         setPhase("idle");
-      } else if (dropOnStart.current && Date.now() - startedAt.current > START_MS) {
-        dropOnStart.current = false;
-        recordingIn.current = null;
       }
     }, POLL_MS);
     markPane();
@@ -172,32 +158,27 @@ export function VoiceButton() {
     markPane();
   };
 
-  /** Switches between voice and typing, within the touch, so iOS opens the keyboard. */
+  /**
+   * Shows the box for typing, with the caret in it within the touch, so iOS
+   * opens the keyboard, or hides it again. A recording goes on either way.
+   */
   const switchMode = () => {
     if (typingMode) {
       if (box()?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
       setTyping(false);
-      return;
+    } else {
+      setTyping(true);
+      focusBox();
     }
-    const phase = current.current;
-    if (phase === "starting") dropOnStart.current = true;
-    else if (phase !== "idle") {
-      control(CANCEL)?.click();
-      recordingIn.current = null;
-    }
-    sendOnStart.current = false;
-    setPhase("idle");
-    setTyping(true);
-    focusBox();
   };
 
   const tapped = () => {
     tap(window);
     const phase = current.current;
     if (phase === "idle") {
+      // None while BB sends, or where it can't record.
       const mic = control(START);
-      if (!mic) return switchMode();
-      dropOnStart.current = false;
+      if (!mic) return;
       recordingIn.current = form();
       mic.click();
       startedAt.current = Date.now();
