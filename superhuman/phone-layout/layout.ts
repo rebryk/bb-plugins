@@ -79,18 +79,27 @@ export function startPhoneLayout(doc: Document): () => void {
 
 /**
  * Marks the page while the on-screen keyboard is open, so the bars can give
- * the page their room. BB tells only of an iPhone's, by setting
- * --bb-safe-area-bottom on <body>; elsewhere, as on Android, the keyboard
- * shows as a visual viewport much shorter than the page, while a field has
- * the focus. Turning or folding the phone changes both, so neither fakes it.
+ * the page their room: the visible height, while a field has the focus, is
+ * well under what it was before. BB's own mark on <body> remembers the
+ * height a field first had, which folding the phone leaves stale. Heights
+ * are in the screen's units, which zooming doesn't change, and turning or
+ * folding the phone, which changes the width, starts them over.
  */
 function startKeyboardMark(doc: Document, win: Window): () => void {
   const view = win.visualViewport;
   if (!view) return () => {};
   const root = doc.documentElement;
+  let full = 0;
+  let across = 0;
   const sync = () => {
     const typing = !!doc.activeElement?.matches(TYPING);
-    const open = typing && view.height < root.clientHeight * KEYBOARD;
+    const height = view.height * view.scale;
+    const width = Math.round(view.width * view.scale);
+    if (width !== across) {
+      across = width;
+      full = typing ? 0 : height;
+    } else if (!typing) full = height;
+    const open = typing && height < full * KEYBOARD;
     if (root.hasAttribute("data-phone-keyboard") !== open) {
       root.toggleAttribute("data-phone-keyboard", open);
     }

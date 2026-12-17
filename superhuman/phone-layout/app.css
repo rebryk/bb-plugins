@@ -832,7 +832,7 @@ html[data-phone-column] {
   [data-testid="root-compose-compact-home"]:not([data-phone-compose]) form[data-promptbox]:not(:has(button[aria-label^="Remove "], [aria-label^="Uploading "], [data-promptbox-attachments])),
   :is([data-thread-window], [data-testid="root-compose-compact-home"])
     form[data-promptbox]
-    :is(button[aria-label="Start voice input"], [data-promptbox-submit-group]) {
+    :is(:where(button)[aria-label="Start voice input"], [data-promptbox-submit-group]) {
     display: none;
   }
 
@@ -843,7 +843,7 @@ html[data-phone-column] {
   @container style(--phone-layout-files: 1) {
     :is([data-thread-window], [data-testid="root-compose-compact-home"])
       form[data-promptbox]
-      [data-promptbox-submit-group]:is(*, .superhuman-pad.superhuman-pad) {
+      [data-promptbox-submit-group] {
       display: flex;
     }
   }
@@ -999,15 +999,15 @@ html[data-phone-column] {
   }
 
   /*
-   * While the keyboard is up only the strip's main action and Attach files
-   * stay, above it, and the message box shows BB's Stop run while the agent
-   * works.
+   * While the keyboard is up, as layout.ts tells, only the strip's main
+   * action and Attach files stay, above it, and the message box shows BB's
+   * Stop run while the agent works.
    */
-  @container style(--phone-layout-keyboard: 1) {
-    [data-phone-strip] [data-strip-slot]:not([data-strip-slot="attach"], [data-strip-slot="bottom"]) {
-      display: none;
-    }
+  &[data-phone-keyboard] [data-phone-strip] [data-strip-slot]:not([data-strip-slot="attach"], [data-strip-slot="bottom"]) {
+    display: none;
+  }
 
+  @container style(--phone-layout-keyboard: 1) {
     :is([data-thread-window], [data-testid="root-compose-compact-home"])
       form[data-promptbox]
       [data-promptbox-submit-group]:has(button[aria-label="Stop run"]) {
