@@ -60,15 +60,15 @@ export function VoiceButton() {
   const startedAt = useRef(0);
   // The message box a recording started in: its sends and cancels stay there.
   const recordingIn = useRef<HTMLFormElement | null>(null);
+  const focusFrame = useRef(0);
 
   const setPhase = (next: Phase) => {
     current.current = next;
     setPhaseState(next);
   };
-  const form = () =>
-    (recordingIn.current?.isConnected ? recordingIn.current : null) ??
-    pane()?.querySelector<HTMLFormElement>(FORM) ??
-    null;
+  // Typing goes to the box in view; a recording's controls stay in its own box.
+  const box = () => pane()?.querySelector<HTMLFormElement>(FORM) ?? null;
+  const form = () => (recordingIn.current?.isConnected ? recordingIn.current : null) ?? box();
   const control = (label: string) =>
     form()?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
 
@@ -85,6 +85,7 @@ export function VoiceButton() {
         const cancel = control("Cancel recording");
         if (!cancel) return;
         dropOnStart.current = false;
+        recordingIn.current = null;
         cancel.click();
         return;
       }
@@ -107,11 +108,14 @@ export function VoiceButton() {
         setPhase("idle");
       } else if (dropOnStart.current && Date.now() - startedAt.current > START_MS) {
         dropOnStart.current = false;
+        recordingIn.current = null;
       }
     }, POLL_MS);
     markPane();
     return () => {
       window.clearInterval(follow);
+      window.clearTimeout(press.current?.timer);
+      cancelAnimationFrame(focusFrame.current);
       for (const owner of document.querySelectorAll(`[${COMPOSE}]`)) owner.removeAttribute(COMPOSE);
     };
   }, []);
@@ -121,9 +125,9 @@ export function VoiceButton() {
    * after a recording the caret goes in as soon as BB opens it again.
    */
   function focusBox(frames = 30) {
-    const editor = form()?.querySelector<HTMLElement>('[contenteditable="true"]');
+    const editor = box()?.querySelector<HTMLElement>('[contenteditable="true"]');
     if (editor) editor.focus();
-    else if (frames > 0) requestAnimationFrame(() => focusBox(frames - 1));
+    else if (frames > 0) focusFrame.current = requestAnimationFrame(() => focusBox(frames - 1));
   }
 
   const setTyping = (on: boolean) => {
@@ -135,14 +139,16 @@ export function VoiceButton() {
   /** Switches between voice and typing, within the touch, so iOS opens the keyboard. */
   const switchMode = () => {
     if (typingMode) {
-      const box = form();
-      if (box?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+      if (box()?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
       setTyping(false);
       return;
     }
     const phase = current.current;
     if (phase === "starting") dropOnStart.current = true;
-    else if (phase !== "idle") control("Cancel recording")?.click();
+    else if (phase !== "idle") {
+      control("Cancel recording")?.click();
+      recordingIn.current = null;
+    }
     sendOnStart.current = false;
     setPhase("idle");
     setTyping(true);
@@ -151,7 +157,7 @@ export function VoiceButton() {
 
   /** Sends the box's text; an empty box, or a run BB would stop instead, gets the caret. */
   const sendText = () => {
-    const submit = form()?.querySelector<HTMLButtonElement>("button[data-promptbox-submit-action]");
+    const submit = box()?.querySelector<HTMLButtonElement>("button[data-promptbox-submit-action]");
     if (!submit || submit.disabled || submit.getAttribute("aria-label") === "Stop run") return focusBox();
     submit.click();
   };

@@ -163,9 +163,9 @@ function useModel(on: boolean) {
     const observer = new MutationObserver((records) => {
       if (frame) return;
       const messages = document.querySelector("[data-thread-window] [data-page-scroll-viewport]");
-      const composer = messages?.querySelector("[data-app-composer]");
+      const submit = messages?.querySelector("[data-promptbox-submit-group]");
       const strip = document.querySelector("[data-phone-strip]");
-      const quiet = (node: Node) => (messages?.contains(node) && !composer?.contains(node)) || strip?.contains(node);
+      const quiet = (node: Node) => (messages?.contains(node) && !submit?.contains(node)) || strip?.contains(node);
       if (records.every((r) => quiet(r.target))) return;
       frame = requestAnimationFrame(update);
     });

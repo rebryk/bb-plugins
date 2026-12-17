@@ -942,10 +942,19 @@ html[data-phone-column] {
     }
   }
 
-  /* While the keyboard is up only the strip's main action stays, above it, to send. */
+  /*
+   * While the keyboard is up only the strip's main action stays, above it, to
+   * send, and the message box shows BB's Stop run while the agent works.
+   */
   @container style(--phone-layout-keyboard: 1) {
     [data-phone-strip] [data-strip-slot]:not([data-strip-slot="bottom"]) {
       display: none;
+    }
+
+    :is([data-thread-window], [data-testid="root-compose-compact-home"])
+      form[data-promptbox]
+      [data-promptbox-submit-group]:has(button[aria-label="Stop run"]) {
+      display: flex;
     }
   }
 }

@@ -37,7 +37,7 @@ export function startPhoneLayout(doc: Document): () => void {
     // page's scale.
     const [width, height] = win.outerWidth ? [win.outerWidth, win.outerHeight] : [win.screen.width, win.screen.height];
     const square = touch.matches && Math.min(width, height) / Math.max(width, height) >= NEAR_SQUARE;
-    const across = view ? view.width * view.scale : width;
+    const across = Math.round(view ? view.width * view.scale : width);
     const fit = square && across >= 768 && across <= FIT_UP_TO;
     const scale = fit ? (across / PHONE_WIDTH).toFixed(4) : "1.0";
     if (meta) {
@@ -50,7 +50,8 @@ export function startPhoneLayout(doc: Document): () => void {
     // app.css keeps the strip at the status bar's size, whatever the page's scale.
     root.style.setProperty("--phone-layout-zoom", scale);
     root.toggleAttribute("data-phone-layout", phone.matches);
-    root.toggleAttribute(COLUMN, square);
+    // Only with the phone layout, once the page has its phone width.
+    root.toggleAttribute(COLUMN, square && phone.matches);
   };
   phone.addEventListener("change", sync);
   touch.addEventListener("change", sync);
