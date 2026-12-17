@@ -7,6 +7,14 @@ const COMPOSE = "data-phone-compose";
 const FORM = "[data-app-composer] form[data-promptbox]";
 // BB marks its message box while it records or transcribes.
 const VOICE_ACTIVE = "data-promptbox-voice-active";
+// An agent's question, whose Other… opens a field for your own answer with
+// its own microphone: while the field is open, a voice message goes there.
+const QUESTION = "[data-question-form]";
+// The controls of BB's microphones: the message box's sends a voice message,
+// a field's adds the words to it.
+const START = 'button[aria-label="Start voice input"]';
+const SEND = 'button[aria-label="Send voice input"], button[aria-label="Stop and add text"]';
+const CANCEL = 'button[aria-label="Cancel recording"], button[aria-label="Cancel transcription"]';
 // A press this long switches between voice and typing; a shorter one is a tap.
 const HOLD_MS = 400;
 // A finger that moves this far is scrolling or swiping, not pressing.
@@ -31,6 +39,22 @@ function pane() {
     document.querySelector('[data-split-pane-id][data-focused="true"] [data-thread-window]') ??
     document.querySelector("[data-thread-window]");
   return thread?.parentElement ?? document.querySelector<HTMLElement>('[data-testid="root-compose-compact-home"]');
+}
+
+/** Opens BB's file picker for the message box in view, which app.css shows while it holds files. */
+export function AttachButton() {
+  return (
+    <button
+      type="button"
+      aria-label="Attach files"
+      onClick={() => {
+        tap(window);
+        pane()?.querySelector<HTMLInputElement>(`${FORM} input[type="file"]`)?.click();
+      }}
+    >
+      <Icon name="Paperclip" aria-hidden />
+    </button>
+  );
 }
 
 /** Marks the page in view while typing, and no other. */
@@ -58,19 +82,23 @@ export function VoiceButton() {
   const sendOnStart = useRef(false);
   const dropOnStart = useRef(false);
   const startedAt = useRef(0);
-  // The message box a recording started in: its sends and cancels stay there.
-  const recordingIn = useRef<HTMLFormElement | null>(null);
+  // Where a recording started, a message box or a question: its sends and cancels stay there.
+  const recordingIn = useRef<HTMLElement | null>(null);
   const focusFrame = useRef(0);
 
   const setPhase = (next: Phase) => {
     current.current = next;
     setPhaseState(next);
   };
-  // Typing goes to the box in view; a recording's controls stay in its own box.
+  // Typing goes to the box in view; a voice message to the question's open
+  // field or else the box, and a recording's controls stay where it started.
   const box = () => pane()?.querySelector<HTMLFormElement>(FORM) ?? null;
-  const form = () => (recordingIn.current?.isConnected ? recordingIn.current : null) ?? box();
-  const control = (label: string) =>
-    form()?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
+  const target = () => {
+    const question = pane()?.querySelector<HTMLElement>(QUESTION);
+    return question?.querySelector("textarea") ? question : box();
+  };
+  const form = () => (recordingIn.current?.isConnected ? recordingIn.current : null) ?? target();
+  const control = (selector: string) => form()?.querySelector<HTMLButtonElement>(selector) ?? null;
 
   useEffect(() => {
     // The microphone follows BB's recording, which can start late, as after
@@ -78,11 +106,12 @@ export function VoiceButton() {
     // The mark follows the page in view, which BB may render anew.
     const follow = window.setInterval(() => {
       markPane();
-      const active = form()?.hasAttribute(VOICE_ACTIVE) ?? false;
-      const send = control("Send voice input");
+      const at = form();
+      const active = !!at && (at.hasAttribute(VOICE_ACTIVE) || !!at.querySelector(CANCEL));
+      const send = control(SEND);
       const phase = current.current;
       if (active && dropOnStart.current) {
-        const cancel = control("Cancel recording");
+        const cancel = control(CANCEL);
         if (!cancel) return;
         dropOnStart.current = false;
         recordingIn.current = null;
@@ -146,7 +175,7 @@ export function VoiceButton() {
     const phase = current.current;
     if (phase === "starting") dropOnStart.current = true;
     else if (phase !== "idle") {
-      control("Cancel recording")?.click();
+      control(CANCEL)?.click();
       recordingIn.current = null;
     }
     sendOnStart.current = false;
@@ -167,7 +196,7 @@ export function VoiceButton() {
     if (typingMode) return sendText();
     const phase = current.current;
     if (phase === "idle") {
-      const mic = control("Start voice input");
+      const mic = control(START);
       if (!mic) return switchMode();
       dropOnStart.current = false;
       recordingIn.current = form();
@@ -177,7 +206,7 @@ export function VoiceButton() {
     } else if (phase === "starting") {
       sendOnStart.current = true;
     } else if (phase === "recording") {
-      control("Send voice input")?.click();
+      control(SEND)?.click();
       setPhase("sending");
     }
   };

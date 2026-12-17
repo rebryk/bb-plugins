@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { tap } from "../haptics/drawers";
 import { useColumn } from "./new-thread";
-import { VoiceButton } from "./voice";
+import { AttachButton, VoiceButton } from "./voice";
 
 /**
  * What the strip shows for one surface: a stand-in for each of the
@@ -246,9 +246,17 @@ function useSlide(strip: RefObject<HTMLDivElement | null>, on: boolean) {
 }
 
 /** One slot of the strip, holding the page's buttons and those of each surface that can slide over it. */
-function Slot({ kind, layers }: { kind: "top" | "capsule" | "bottom"; layers: Layers }) {
+function Slot({ kind, layers }: { kind: "top" | "capsule" | "attach" | "bottom"; layers: Layers }) {
   const count = (layer: Layer | null) =>
-    !layer ? 0 : kind === "capsule" ? layer.capsule.length : kind === "top" ? +!!layer.top : +!!(layer.bottom || layer.voice);
+    !layer
+      ? 0
+      : kind === "capsule"
+        ? layer.capsule.length
+        : kind === "top"
+          ? +!!layer.top
+          : kind === "attach"
+            ? +!!layer.voice
+            : +!!(layer.bottom || layer.voice);
   const style = { "--na": count(layers.base), "--nl": count(layers.list), "--np": count(layers.panel) } as CSSProperties;
   return (
     <div data-strip-slot={kind} style={style}>
@@ -259,6 +267,8 @@ function Slot({ kind, layers }: { kind: "top" | "capsule" | "bottom"; layers: La
               layer.top && <Button item={layer.top} />
             ) : kind === "capsule" ? (
               layer.capsule.map((item) => <Button key={item.label} item={item} />)
+            ) : kind === "attach" ? (
+              layer.voice && <AttachButton />
             ) : layer.voice ? (
               <VoiceButton key={location.pathname} />
             ) : (
@@ -274,7 +284,8 @@ function Slot({ kind, layers }: { kind: "top" | "capsule" | "bottom"; layers: La
  * One strip at the screen's right edge, on the status bar's center line,
  * that stays put while the thread list or the right panel slides over the
  * page: a navigation circle on top, a capsule of the surface's buttons, and
- * its main action at the bottom. As the list or the panel comes over, under
+ * its main action at the bottom, under Attach files on a thread and the home
+ * page. As the list or the panel comes over, under
  * a finger or on its own, the page's buttons fade into its, and the capsule
  * grows or shrinks to them, as far as the slide has gone.
  */
@@ -287,7 +298,7 @@ export function Strip() {
   const { base, list, panel } = model;
   return (
     <div ref={ref} data-phone-strip="" data-front="base">
-      {(["top", "capsule", "bottom"] as const).map((kind) => (
+      {(["top", "capsule", "attach", "bottom"] as const).map((kind) => (
         <Slot key={kind} kind={kind} layers={{ base, list, panel }} />
       ))}
     </div>

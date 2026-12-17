@@ -630,9 +630,12 @@ html[data-phone-column] {
     margin-bottom: calc(var(--k) * var(--phone-layout-group-gap));
   }
 
-  [data-strip-slot="bottom"] {
+  :is([data-strip-slot="attach"], [data-strip-slot="bottom"]) {
     height: calc(var(--k) * var(--phone-layout-circle));
     margin-top: calc(var(--k) * var(--phone-layout-group-gap));
+  }
+
+  [data-strip-slot="bottom"] {
     /* Every surface's main action: filled with the text's color; red while the thread's microphone records. */
     color: var(--background);
     background-color: var(--foreground);
@@ -755,7 +758,7 @@ html[data-phone-column] {
   }
 
   /* A circle's button fills it and shows its icon alone; the label stays for screen readers. */
-  :is([data-strip-slot="top"], [data-strip-slot="bottom"]) button {
+  :is([data-strip-slot="top"], [data-strip-slot="attach"], [data-strip-slot="bottom"]) button {
     width: var(--phone-layout-circle);
     height: var(--phone-layout-circle);
     color: inherit;
@@ -765,8 +768,14 @@ html[data-phone-column] {
     }
   }
 
-  [data-strip-slot="top"] button {
+  :is([data-strip-slot="top"], [data-strip-slot="attach"]) button {
     color: var(--phone-layout-glass-icon);
+  }
+
+  /* A lone circle shows no selection: on its page Settings would get a disc inside its circle. */
+  [data-strip-slot="top"] button[aria-pressed="true"] {
+    border: 0;
+    background: none;
   }
 
   [data-strip-slot="bottom"] button {
@@ -810,18 +819,33 @@ html[data-phone-column] {
   /*
    * The message box, a thread's or the home page's, shows only in typing
    * mode, which a long press on the strip's microphone turns on and off and
-   * which marks the box's page; a draft waits in it meanwhile. Voice messages
-   * record and send without it, recording bar and all. Everything around it
-   * stays, such as an agent's question or a new thread's project. BB's own
-   * microphone, Send and Stop run go: the strip has them.
+   * which marks the box's page, and while it holds files, each with its
+   * Remove button, to send with a voice message; a draft waits in it
+   * meanwhile. Voice messages record and
+   * send without it, recording bar and all. Everything around it stays, such
+   * as an agent's question or a new thread's project. BB's own microphone,
+   * Send and Stop run go: the strip has them.
    */
   :is([data-thread-window], [data-testid="root-compose-compact-home"]) form[data-promptbox][data-promptbox-voice-active],
-  :not([data-phone-compose]) > [data-thread-window] form[data-promptbox],
-  [data-testid="root-compose-compact-home"]:not([data-phone-compose]) form[data-promptbox],
+  :not([data-phone-compose]) > [data-thread-window] form[data-promptbox]:not(:has(button[aria-label^="Remove "])),
+  [data-testid="root-compose-compact-home"]:not([data-phone-compose]) form[data-promptbox]:not(:has(button[aria-label^="Remove "])),
   :is([data-thread-window], [data-testid="root-compose-compact-home"])
     form[data-promptbox]
     :is(button[aria-label="Start voice input"], [data-promptbox-submit-group]) {
     display: none;
+  }
+
+  /*
+   * What BB shows above a thread's box, such as the thread's outline, ends
+   * level with the strip's foot while the box hides; the box keeps BB's gap
+   * above it.
+   */
+  [data-thread-window] [data-app-composer] > :not(:last-child) {
+    margin-block-end: 0;
+  }
+
+  [data-thread-window] [data-app-composer] form[data-promptbox] {
+    margin-top: calc(var(--spacing, 0.25rem) * 2);
   }
 
   /* ---------- A phone's thread list and right panel ---------- */
@@ -932,6 +956,25 @@ html[data-phone-column] {
         }
       }
     }
+
+    /* Another page's bar, such as the path in Settings, is a glass bar at its foot too. */
+    header:has(> [data-testid="app-page-header-content-row"]):not(:has([data-thread-header-workflow-actions])):is(
+        *,
+        .superhuman-pad.superhuman-pad
+      ) {
+      height: var(--phone-layout-circle);
+      margin: 0
+        calc(var(--phone-layout-circle-edge) + var(--phone-layout-circle) + var(--phone-layout-group-gap) - var(--phone-layout-strip))
+        max(var(--phone-layout-card-inset), var(--bb-safe-area-bottom, env(safe-area-inset-bottom, 0px)))
+        var(--phone-layout-card-inset);
+      padding: 0 calc(var(--spacing, 0.25rem) * 4);
+      border: 0;
+      border-radius: 999px;
+      background-color: var(--phone-layout-glass);
+      -webkit-backdrop-filter: var(--phone-layout-glass-blur);
+      backdrop-filter: var(--phone-layout-glass-blur);
+      box-shadow: var(--phone-layout-glass-shadow);
+    }
   }
 
   /* BB's sheets, such as a thread's menu, keep a sheet's width on a wide screen. */
@@ -943,11 +986,12 @@ html[data-phone-column] {
   }
 
   /*
-   * While the keyboard is up only the strip's main action stays, above it, to
-   * send, and the message box shows BB's Stop run while the agent works.
+   * While the keyboard is up only the strip's main action and Attach files
+   * stay, above it, and the message box shows BB's Stop run while the agent
+   * works.
    */
   @container style(--phone-layout-keyboard: 1) {
-    [data-phone-strip] [data-strip-slot]:not([data-strip-slot="bottom"]) {
+    [data-phone-strip] [data-strip-slot]:not([data-strip-slot="attach"], [data-strip-slot="bottom"]) {
       display: none;
     }
 
