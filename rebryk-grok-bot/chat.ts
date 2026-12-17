@@ -91,6 +91,7 @@ function echoHash(text: string) {
   return digest(text.trim().replace(/\r\n?/g, "\n").normalize());
 }
 
+const rejected = "Update the Grok Bot chat key in plugin settings.";
 async function post(
   path: string,
   bearer: string,
@@ -113,7 +114,7 @@ async function post(
     void response.body?.cancel().catch(() => {});
     throw new UserError(
       response.status === 401 || response.status === 403
-        ? "Update the Grok Bot chat key in plugin settings."
+        ? rejected
         : "Could not reach the linked Grok Bot chat.",
     );
   }
@@ -142,7 +143,8 @@ async function request(
     signal,
     body,
   ).catch((error) => {
-    tokens.delete(key);
+    if (error.message === rejected && tokens.get(key) === cached)
+      tokens.delete(key);
     throw error;
   });
 }
@@ -150,7 +152,8 @@ async function request(
 // A chat's session is the bot's server id. Reads and sends take its agent id.
 const agents = new Map<string, string>();
 async function agentId(bot: Chat, signal: AbortSignal) {
-  const known = agents.get(bot.chat.session);
+  const id = bot.key + " " + bot.chat.session;
+  const known = agents.get(id);
   if (known) return known;
   const list = roster.parse(
     await request(bot.key, signal, "ListGrokBotAgents", {}),
@@ -158,7 +161,7 @@ async function agentId(bot: Chat, signal: AbortSignal) {
   const agent = list.agents.find((a) => a.id === bot.chat.session);
   if (!agent)
     throw new UserError("Check that the bot still exists in Grok Bot.");
-  agents.set(bot.chat.session, agent.agentId);
+  agents.set(id, agent.agentId);
   return agent.agentId;
 }
 
@@ -169,16 +172,14 @@ export async function openSession(
   mode: "create" | "connect",
   signal: AbortSignal,
 ) {
+  if (mode === "create")
+    throw new UserError(
+      "Create the bot in Grok Bot, then choose Connect existing bot.",
+    );
   const list = roster.parse(
     await request(key, signal, "ListGrokBotAgents", {}),
   );
   const found = list.agents.filter((a) => a.name === name);
-  if (mode === "create")
-    throw new UserError(
-      found.length
-        ? "This bot already exists. Choose Connect existing bot to import its chat."
-        : "Create the bot in Grok Bot, then choose Connect existing bot.",
-    );
   if (found.length !== 1)
     throw new UserError("Check the exact bot name in Grok Bot.");
   return session.parse(found[0].id);
@@ -213,16 +214,20 @@ function decode({
   };
 }
 
-// Pages run back from the newest entry. An edit keeps its seq and gets a
-// new updatedSeq, so the first page also catches recent edits. Return
-// changes in update order, 500 at a time, so a failed import resumes.
+// Pages run back from the newest entry to the cursor. An edit keeps its
+// seq and gets a new updatedSeq, so the first page also catches recent
+// edits. Read status first so a reply written before idle is included.
 async function read(bot: Chat, signal: AbortSignal, cursor: string) {
   const agent = await agentId(bot, signal);
+  const status = statuses.parse(
+    await request(bot.key, signal, "ListGrokBotAgentStatuses", {
+      agentIds: [agent],
+    }),
+  );
   const rows: Entry[] = [];
   let beforeSeq: string | undefined;
-  for (let i = 0; i < 50; i++) {
+  for (let limit = 20; ; limit = 100) {
     signal.throwIfAborted();
-    const limit = i ? 100 : 20;
     const { entries } = transcript.parse(
       await request(bot.key, signal, "ListGrokBotTranscriptEntries", {
         agentId: agent,
@@ -231,26 +236,22 @@ async function read(bot: Chat, signal: AbortSignal, cursor: string) {
         beforeSeq,
       }),
     );
+    const oldest = entries.at(-1)?.seq;
+    if (oldest && beforeSeq && BigInt(oldest) >= BigInt(beforeSeq))
+      throw new Error("Invalid Grok page");
     rows.push(...entries.map(decode));
-    beforeSeq = entries.at(-1)?.seq;
-    if (entries.length < limit || BigInt(beforeSeq!) <= BigInt(cursor)) break;
+    if (entries.length < limit || BigInt(oldest!) <= BigInt(cursor)) break;
+    beforeSeq = oldest;
   }
   const order = (key: "seq" | "updatedSeq") => (a: Entry, b: Entry) =>
     BigInt(a[key]) < BigInt(b[key]) ? -1 : 1;
-  const changes = rows
-    .filter((e) => BigInt(e.updatedSeq) > BigInt(cursor))
-    .sort(order("updatedSeq"));
-  const batch = changes.slice(0, 500);
-  const status = statuses.parse(
-    await request(bot.key, signal, "ListGrokBotAgentStatuses", {
-      agentIds: [agent],
-    }),
-  );
+  const changes = rows.filter((e) => BigInt(e.updatedSeq) > BigInt(cursor));
   return {
-    cursor: batch.at(-1)?.updatedSeq ?? cursor,
-    more: changes.length > batch.length,
-    idle: !status.statuses.some((s) => s.isRunning),
-    entries: batch.sort(order("seq")),
+    cursor: changes.sort(order("updatedSeq")).at(-1)?.updatedSeq ?? cursor,
+    // Without a status record the bot's state is unknown. Never send then.
+    idle:
+      status.statuses.length > 0 && !status.statuses.some((s) => s.isRunning),
+    entries: changes.sort(order("seq")),
   };
 }
 
@@ -302,61 +303,57 @@ export function mirror(
   ) {
     let posted = false;
     let replied = false;
-    for (;;) {
-      const data = await read(bot, signal, state.cursor);
-      if (!(await available(state.thread, background)))
-        throw new UserError("Open the linked Grok Bot thread before sending.");
-      signal.throwIfAborted();
-      const before = state.cursor;
-      const deltas: Parameters<Host["emit"]>[1][number][] = [];
-      const expired = state.echo && state.echo.until <= Date.now();
-      if (expired) delete state.echo;
-      const recent = new Map(state.recent);
-      for (const entry of data.entries) {
-        const edited = BigInt(entry.seq) <= BigInt(state.last);
-        if (!edited) state.last = entry.seq;
+    const data = await read(bot, signal, state.cursor);
+    if (!(await available(state.thread, background)))
+      throw new UserError("Open the linked Grok Bot thread before sending.");
+    signal.throwIfAborted();
+    const before = state.cursor;
+    const deltas: Parameters<Host["emit"]>[1][number][] = [];
+    const expired = state.echo && state.echo.until <= Date.now();
+    if (expired) delete state.echo;
+    const recent = new Map(state.recent);
+    for (const entry of data.entries) {
+      const edited = BigInt(entry.seq) <= BigInt(state.last);
+      if (!edited) state.last = entry.seq;
+      if (
+        !user(entry) &&
+        entry.kind !== "send-message" &&
+        entry.kind !== "voice-call"
+      )
+        continue;
+      // Grok can advance updatedSeq without changing a message.
+      // Remember the outgoing echo too, or it returns as a user edit.
+      const hash = digest(JSON.stringify([entry.kind, entry.role, entry.text]));
+      if (edited && recent.get(entry.seq) === hash) continue;
+      recent.set(entry.seq, hash);
+      if (recent.size > 32) recent.delete(recent.keys().next().value!);
+      if (!edited && user(entry)) {
+        posted = true;
+        // Entries have no client message ID. Never discard a different text.
         if (
-          !user(entry) &&
-          entry.kind !== "send-message" &&
-          entry.kind !== "voice-call"
-        )
+          state.echo &&
+          entry.text &&
+          echoHash(entry.text) === state.echo.hash
+        ) {
+          delete state.echo;
           continue;
-        // Grok can advance updatedSeq without changing a message.
-        // Remember the outgoing echo too, or it returns as a user edit.
-        const hash = digest(
-          JSON.stringify([entry.kind, entry.role, entry.text]),
-        );
-        if (edited && recent.get(entry.seq) === hash) continue;
-        recent.set(entry.seq, hash);
-        if (recent.size > 32) recent.delete(recent.keys().next().value!);
-        if (!edited && user(entry)) {
-          posted = true;
-          // Entries have no client message ID. Never discard a different text.
-          if (
-            state.echo &&
-            entry.text &&
-            echoHash(entry.text) === state.echo.hash
-          ) {
-            delete state.echo;
-            continue;
-          }
         }
-        if (!edited && entry.kind === "send-message" && (posted || !state.echo))
-          replied = true;
-        deltas.push(...render(entry, edited, sensitive));
       }
-      if (deltas.length) {
-        if (background) deltas.unshift({ kind: "turn.open" });
-        if (background)
-          deltas.push({ kind: "turn.boundary", status: "completed" });
-        host.emit(state.thread, deltas);
-      }
-      state.cursor = data.cursor;
-      state.recent = [...recent];
-      if (expired || before !== data.cursor || (!background && before === "-1"))
-        await kv.set(key, state);
-      if (!data.more) return { idle: data.idle, replied, posted };
+      if (!edited && entry.kind === "send-message" && (posted || !state.echo))
+        replied = true;
+      deltas.push(...render(entry, edited, sensitive));
     }
+    if (deltas.length) {
+      if (background) deltas.unshift({ kind: "turn.open" });
+      if (background)
+        deltas.push({ kind: "turn.boundary", status: "completed" });
+      host.emit(state.thread, deltas);
+    }
+    state.cursor = data.cursor;
+    state.recent = [...recent];
+    if (expired || before !== data.cursor || (!background && before === "-1"))
+      await kv.set(key, state);
+    return { idle: data.idle, replied, posted };
   }
 
   async function poll() {
@@ -425,7 +422,13 @@ export function mirror(
             sendSource: 1,
           }),
         );
-        if (!/_(ACCEPTED_\w+|DUPLICATE)$/.test(receipt.delivery))
+        if (
+          ![
+            "GROK_BOT_USER_MESSAGE_DELIVERY_ACCEPTED_BOX",
+            "GROK_BOT_USER_MESSAGE_DELIVERY_ACCEPTED_TEMPORAL",
+            "GROK_BOT_USER_MESSAGE_DELIVERY_DUPLICATE",
+          ].includes(receipt.delivery)
+        )
           throw new Error();
       } catch {
         throw new UserError(

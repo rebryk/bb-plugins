@@ -1,7 +1,7 @@
-Create or connect a personal Grok Bot in BB. Open **Grok Bots** from the
-composer's **+** menu or the Grok Bot tab in the model picker. Choose the
-project for its synced thread. Check the name carefully. Grok creates an
-empty bot if the name is new, even when connecting.
+Connect a personal Grok Bot in BB. Open **Grok Bots** from the composer's
+**+** menu or the Grok Bot tab in the model picker. Choose the project for
+its synced thread. BB finds the bot by its exact name in Grok and never
+creates one.
 
 Each bot keeps one thread across devices. Send text to the bot and read
 its replies in BB. New messages from Grok appear automatically. View

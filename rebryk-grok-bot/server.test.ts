@@ -66,7 +66,8 @@ async function setup(
     },
     empty,
   ]);
-  let running = false;
+  let pending: Response | undefined;
+  const pages: object[] = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const method = url.split("/").at(-1);
     if (method === "exchange_user_api_key")
@@ -77,18 +78,25 @@ async function setup(
         ? result
         : Response.json({ agents: result });
     }
-    if (method === "ListGrokBotAgentStatuses")
-      return Response.json({ statuses: [{ isRunning: running }] });
-    const response = await post(url, init);
-    if (method === "ListGrokBotTranscriptEntries")
-      running = await response
+    // A read asks for status first. It takes the read's queued first page,
+    // so each queued transcript also sets the bot's state for its read.
+    if (method === "ListGrokBotAgentStatuses") {
+      pending = await post(url, init);
+      const page = await pending!
         .clone()
         .json()
-        .then(
-          (data: { running?: boolean }) => !!data.running,
-          () => false,
-        );
-    return response;
+        .catch(() => ({}));
+      return Response.json(
+        page.noStatus ? {} : { statuses: [{ isRunning: !!page.running }] },
+      );
+    }
+    if (method === "ListGrokBotTranscriptEntries") {
+      pages.push(JSON.parse(init.body as string));
+      const page = pending;
+      pending = undefined;
+      if (page) return page;
+    }
+    return post(url, init);
   });
   const thread = {
     projectId: "proj_test",
@@ -311,6 +319,7 @@ async function setup(
     emit,
     post,
     agents,
+    pages,
     start,
     client,
     body,
@@ -889,7 +898,7 @@ interface TestEntry {
   role?: string;
   text?: string;
 }
-function transcript(entries: TestEntry[] = [], _tail = -1, idle = true) {
+function transcript(entries: TestEntry[] = [], idle = true) {
   return Response.json({
     entries: entries
       .map(({ seq, updatedSeq, kind, role, text }) => ({
@@ -1103,7 +1112,7 @@ describe("Grok Bot setup", () => {
     const h = await withChat();
     h.post
       .mockResolvedValueOnce(transcript())
-      .mockResolvedValueOnce(transcript([replyEntry(0, "first")], 0));
+      .mockResolvedValueOnce(transcript([replyEntry(0, "first")]));
     await h.sendChat("Connect chat");
     await vi.advanceTimersByTimeAsync(1000);
     expect(h.messages()).toEqual(["first"]);
@@ -1150,13 +1159,10 @@ describe("Linked Grok Bot chats", () => {
     const prose =
       "Done: **three options** for `mcp` — 100% ✅\n\n- Search\n- Read";
     h.post.mockResolvedValueOnce(
-      transcript(
-        [
-          replyEntry(1, prose),
-          replyEntry(2, "Before\n\n~~~app\n<img>\n~~~\n\nAfter"),
-        ],
-        2,
-      ),
+      transcript([
+        replyEntry(1, prose),
+        replyEntry(2, "Before\n\n~~~app\n<img>\n~~~\n\nAfter"),
+      ]),
     );
     await h.sendChat("Connect chat");
     expect(h.messages()).toEqual([prose, "Before\n\n```\n<img>\n```\n\nAfter"]);
@@ -1185,19 +1191,18 @@ describe("Linked Grok Bot chats", () => {
     h.post
       .mockResolvedValueOnce(transcript())
       .mockImplementationOnce(receipt)
-      .mockResolvedValueOnce(transcript([sent, reply], 2, false))
+      .mockResolvedValueOnce(transcript([sent, reply], false))
       .mockResolvedValueOnce(
         transcript(
           [
             { ...sent, updatedSeq: "3" },
             { ...reply, updatedSeq: "4" },
           ],
-          4,
           false,
         ),
       )
       .mockResolvedValueOnce(
-        transcript([{ ...reply, updatedSeq: "5", text: "revised" }], 5),
+        transcript([{ ...reply, updatedSeq: "5", text: "revised" }]),
       );
     await h.sendChat("ask");
     await vi.advanceTimersByTimeAsync(3000);
@@ -1222,18 +1227,17 @@ describe("Linked Grok Bot chats", () => {
     );
     await h.sendChat("Connect chat");
     expect(h.post).toHaveBeenCalledExactlyOnceWith(
-      service + "ListGrokBotTranscriptEntries",
+      service + "ListGrokBotAgentStatuses",
       expect.objectContaining({
         method: "POST",
         credentials: "omit",
         redirect: "error",
-        body: JSON.stringify({
-          agentId: "agent-" + direct.session,
-          sessionId: "",
-          limit: 20,
-        }),
+        body: JSON.stringify({ agentIds: ["agent-" + direct.session] }),
       }),
     );
+    expect(h.pages).toEqual([
+      { agentId: "agent-" + direct.session, sessionId: "", limit: 20 },
+    ]);
     expect(h.messages()).toEqual([
       "**You · Grok Bot**\n\n> from app",
       "answer",
@@ -1266,7 +1270,7 @@ describe("Linked Grok Bot chats", () => {
     expect(next.post).toHaveBeenCalledOnce();
   });
 
-  it("resumes a large import after a failed page and discards a stale poll", async () => {
+  it("retries a large import after a failed page and discards a stale poll", async () => {
     const h = await withChat();
     const rows = (from: number, to: number) =>
       transcript(
@@ -1274,29 +1278,23 @@ describe("Linked Grok Bot chats", () => {
           replyEntry(from + i, "row " + (from + i)),
         ),
       );
-    for (const [from, to] of [
+    const pages = [
       [581, 600],
       [481, 580],
       [381, 480],
-      [281, 380],
-      [181, 280],
-      [81, 180],
-      [1, 80],
-    ])
+    ];
+    for (const [from, to] of pages)
       h.post.mockResolvedValueOnce(rows(from, to));
+    pages.push([281, 380], [181, 280], [81, 180], [1, 80]);
     h.post.mockRejectedValueOnce(new Error("connection lost"));
     await h.sendChat("Connect chat");
-    expect(h.messages()).toHaveLength(500);
-    expect(h.messages().at(-1)).toBe("row 500");
-    h.post
-      .mockResolvedValueOnce(rows(581, 600))
-      .mockResolvedValueOnce(rows(481, 580));
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(h.body(h.post.mock.calls.length - 1)).toMatchObject({
-      limit: 100,
-      beforeSeq: "581",
-    });
+    expect(h.messages()).toHaveLength(0);
+    for (const [from, to] of pages)
+      h.post.mockResolvedValueOnce(rows(from, to));
+    await h.sendChat("Connect chat");
+    expect(h.pages.at(-1)).toMatchObject({ limit: 100, beforeSeq: "81" });
     expect(h.messages()).toHaveLength(600);
+    expect(h.messages().at(-1)).toBe("row 600");
     const pending = Promise.withResolvers<Response>();
     h.post.mockReturnValueOnce(pending.promise);
     await vi.advanceTimersByTimeAsync(12000);
@@ -1319,11 +1317,10 @@ describe("Linked Grok Bot chats", () => {
             userEntry(2, "hello"),
             replyEntry(3, "progress"),
           ],
-          3,
           false,
         ),
       )
-      .mockResolvedValueOnce(transcript([replyEntry(4, "done")], 4));
+      .mockResolvedValueOnce(transcript([replyEntry(4, "done")]));
     await h.sendChat("hello");
     expect(h.post.mock.calls[1][0]).toBe(service + "SendGrokBotUserMessage");
     expect(h.body(1)).toMatchObject({
@@ -1347,14 +1344,14 @@ describe("Linked Grok Bot chats", () => {
   it("ignores old edits for completion and handles a silent run with a normalized echo", async () => {
     const h = await withChat();
     h.post
-      .mockResolvedValueOnce(transcript([replyEntry(1, "old")], 1))
+      .mockResolvedValueOnce(transcript([replyEntry(1, "old")]))
       .mockImplementationOnce(receipt)
-      .mockResolvedValueOnce(transcript([userEntry(2, "one\ntwo")], 2))
+      .mockResolvedValueOnce(transcript([userEntry(2, "one\ntwo")]))
       .mockResolvedValueOnce(
-        transcript([{ ...replyEntry(1, "edited"), updatedSeq: "3" }], 3),
+        transcript([{ ...replyEntry(1, "edited"), updatedSeq: "3" }]),
       )
-      .mockResolvedValueOnce(transcript([], 3, false))
-      .mockResolvedValueOnce(transcript([], 3));
+      .mockResolvedValueOnce(transcript([], false))
+      .mockResolvedValueOnce(transcript([]));
     await h.sendChat("one\r\ntwo");
     await vi.advanceTimersByTimeAsync(2000);
     expect(h.messages()).toEqual(["old", expect.stringContaining("edited")]);
@@ -1410,6 +1407,14 @@ describe("Linked Grok Bot chats", () => {
     expect((await h.tool("bb_context", ref)).isError).toBe(true);
   });
 
+  it("never sends without a status record for the bot", async () => {
+    const h = await withChat();
+    h.post.mockResolvedValueOnce(Response.json({ noStatus: true }));
+    await h.sendChat("hello");
+    expect(JSON.stringify(h.emit.mock.calls)).toContain("still working");
+    expect(h.post).toHaveBeenCalledOnce();
+  });
+
   it("requires consent even without a connector, avoids busy sends and never retries a POST", async () => {
     const h = await withChat(new Map(), { ...direct, tools: false });
     h.requestInteraction.mockResolvedValueOnce(answer("cancel"));
@@ -1417,7 +1422,7 @@ describe("Linked Grok Bot chats", () => {
     await h.sendChat(direct.key);
     expect(h.post).not.toHaveBeenCalled();
     h.post
-      .mockResolvedValueOnce(transcript([], -1, false))
+      .mockResolvedValueOnce(transcript([], false))
       .mockResolvedValueOnce(transcript())
       .mockRejectedValueOnce(Error(direct.key));
     await h.sendChat("busy");
@@ -1439,7 +1444,7 @@ describe("Linked Grok Bot chats", () => {
         visibility: "visible",
       },
     ]);
-    h.post.mockResolvedValueOnce(transcript([replyEntry(1, "late reply")], 1));
+    h.post.mockResolvedValueOnce(transcript([replyEntry(1, "late reply")]));
     await vi.advanceTimersByTimeAsync(2000);
     expect(h.messages()).toEqual(["late reply"]);
     expect(
@@ -1486,10 +1491,10 @@ describe("Result delivery", () => {
   it("delivers one reviewed result after idle without reopening context", async () => {
     const h = await research();
     h.post.mockResolvedValueOnce(
-      transcript(
-        [userEntry(1, h.outgoing), replyEntry(2, "Starting research")],
-        2,
-      ),
+      transcript([
+        userEntry(1, h.outgoing),
+        replyEntry(2, "Starting research"),
+      ]),
     );
     await vi.advanceTimersByTimeAsync(1000);
     expect((await h.tool("bb_context", h.args.task)).isError).toBe(true);

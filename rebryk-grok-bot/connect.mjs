@@ -48,38 +48,40 @@ async function connect(args) {
     // The SDK can show its fallback login link on an interactive terminal.
     onLoginUrl: process.stderr.isTTY ? undefined : () => {},
   });
-  const backend = {
-    method: "POST",
-    redirect: "error",
-    credentials: "omit",
-    signal: AbortSignal.timeout(15000),
+  const call = async (path, token) => {
+    const response = await fetch("https://api2.cursor.sh" + path, {
+      method: "POST",
+      redirect: "error",
+      credentials: "omit",
+      signal: AbortSignal.timeout(15000),
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+        "Connect-Protocol-Version": "1",
+      },
+      body: "{}",
+    });
+    return response.ok ? response.json() : null;
   };
-  const headers = (token) => ({
-    Authorization: "Bearer " + token,
-    "Content-Type": "application/json",
-    "Connect-Protocol-Version": "1",
-  });
-  const exchange = await fetch(
-    "https://api2.cursor.sh/auth/exchange_user_api_key",
-    { ...backend, headers: headers(key), body: "{}" },
+  const { accessToken } =
+    (await call("/auth/exchange_user_api_key", key)) ?? {};
+  if (typeof accessToken !== "string")
+    return "Grok Bot could not sign in. Check your account.";
+  const roster = await call(
+    "/aiserver.v1.GrokBotService/ListGrokBotAgents",
+    accessToken,
   );
-  if (!exchange.ok) return "Grok Bot could not sign in. Check your account.";
-  const { accessToken } = await exchange.json();
-  const roster = await fetch(
-    "https://api2.cursor.sh/aiserver.v1.GrokBotService/ListGrokBotAgents",
-    { ...backend, headers: headers(accessToken), body: "{}" },
-  );
-  if (!roster.ok)
-    return "Grok Bot could not list your bots. Check your account.";
-  const { agents = [] } = await roster.json();
+  if (!roster) return "Grok Bot could not list your bots. Check your account.";
+  const agents = roster.agents ?? [];
   const chats = [];
   for (const name of names) {
     const found = agents.filter((a) => a.name === name);
-    if (found.length !== 1 || !/^[\w-]{1,128}$/.test(found[0].id))
+    const id = found.length === 1 ? found[0].id : undefined;
+    if (typeof id !== "string" || !/^[\w-]{1,128}$/.test(id))
       return `Check the exact name of "${name}" in Grok Bot.`;
     chats.push({
       name,
-      session: found[0].id,
+      session: id,
       key,
       projectId,
       tools: args.includes("--tools"),
