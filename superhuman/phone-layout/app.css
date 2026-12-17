@@ -506,6 +506,11 @@ html[data-phone-layout] {
     }
   }
 
+  /* The counts of running servers and shared ports below the home page's box: not on a phone. */
+  [data-bb-plugin]:has(> div > button[aria-label*=" shared on "], > div > button[aria-label$=" running"]) {
+    display: none;
+  }
+
   @container style(--phone-layout-keyboard: 1) {
     header:has(> [data-testid="app-page-header-content-row"]),
     [data-testid="secondary-panel-shelf"]
@@ -542,28 +547,23 @@ html[data-phone-column] {
     var(--phone-layout-card-inset),
     var(--bb-safe-area-bottom, env(safe-area-inset-bottom, 0px))
   );
-  --phone-layout-axis: max(47.5px, env(safe-area-inset-right, 0px) / 2);
-  --phone-layout-strip: calc(2 * var(--phone-layout-axis));
-  --phone-layout-circle: calc(var(--spacing, 0.25rem) * 12);
-  --phone-layout-circle-edge: calc(var(--phone-layout-axis) - var(--phone-layout-circle) / 2);
-  --phone-layout-capsule-padding: 2px;
-  --phone-layout-group-gap: calc(var(--spacing, 0.25rem) * 3);
   /*
-   * Floating panes, as iOS draws windows side by side: a canvas a step
-   * darker than the sidebar, a gap, and outer corners that follow the
-   * screen's own: its radius less the gap. Apple publishes no radius for the
-   * Duo's inner screen; 50pt fits it by eye, as in the Duo Layout plugin.
+   * The strip keeps the status bar's size, so on a page that layout.ts
+   * scales up, as on an open foldable on its side, it is scaled back down.
    */
-  --phone-layout-canvas: color-mix(in srgb, var(--sidebar) 90%, #000);
-  --phone-layout-pane-gap: 6px;
-  --phone-layout-pane-radius: 22px;
-  --phone-layout-pane-outer: max(var(--phone-layout-pane-radius), 50px - var(--phone-layout-pane-gap));
+  --phone-layout-axis: max(47.5px, env(safe-area-inset-right, 0px) / 2) / var(--phone-layout-zoom, 1);
+  --phone-layout-strip: calc(2 * var(--phone-layout-axis));
+  --phone-layout-circle: calc(var(--spacing, 0.25rem) * 12 / var(--phone-layout-zoom, 1));
+  --phone-layout-circle-edge: calc(var(--phone-layout-axis) - var(--phone-layout-circle) / 2);
+  --phone-layout-capsule-padding: calc(2px / var(--phone-layout-zoom, 1));
+  --phone-layout-group-gap: calc(var(--spacing, 0.25rem) * 3 / var(--phone-layout-zoom, 1));
+  --phone-layout-icon: calc(var(--spacing, 0.25rem) * 6 / var(--phone-layout-zoom, 1));
   --phone-layout-glass: color-mix(in srgb, var(--background) 70%, transparent);
   --phone-layout-glass-blur: blur(24px) saturate(180%);
   --phone-layout-glass-icon: color-mix(in srgb, var(--foreground) 78%, transparent);
   --phone-layout-glass-shadow:
-    0 0 0 0.5px color-mix(in srgb, var(--foreground) 12%, transparent),
-    inset 0 0.5px 0 color-mix(in srgb, #fff 18%, transparent),
+    0 0 0 0.5px color-mix(in srgb, var(--foreground) 5%, transparent),
+    inset 0 0.5px 0 color-mix(in srgb, #fff 40%, transparent),
     0 4px 16px rgb(0 0 0 / 0.08),
     0 1px 2px rgb(0 0 0 / 0.06);
 
@@ -632,19 +632,30 @@ html[data-phone-column] {
   [data-strip-slot="bottom"] {
     height: calc(var(--k) * var(--phone-layout-circle));
     margin-top: calc(var(--k) * var(--phone-layout-group-gap));
-    /* Every surface's main action: filled; red while the thread's microphone records. */
-    color: var(--primary-foreground);
-    background-color: var(--primary);
+    /* Every surface's main action: filled with the text's color; red while the thread's microphone records. */
+    color: var(--background);
+    background-color: var(--foreground);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
 
-    &:has([data-phase="recording"]) {
+    [data-phase="recording"] {
       color: #fff;
       background-color: var(--destructive, #e5484d);
     }
 
-    &:has([data-phase="sending"]) {
+    [data-phase="sending"] {
       opacity: 0.6;
+    }
+  }
+
+  /* While the microphone records, only its circle shows. */
+  [data-phone-strip]:has([data-layer="base"] [data-phase="recording"]) {
+    --phone-layout-recording: 1;
+  }
+
+  @container style(--phone-layout-recording: 1) {
+    [data-strip-slot]:not([data-strip-slot="bottom"]) {
+      visibility: hidden;
     }
   }
 
@@ -659,9 +670,10 @@ html[data-phone-column] {
     );
   }
 
+  /* Each surface's buttons sit from the slot's foot, the end the strip grows from. */
   [data-layer] {
     position: absolute;
-    inset: 0 0 auto;
+    inset: auto 0 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -674,13 +686,14 @@ html[data-phone-column] {
     padding: var(--phone-layout-capsule-padding);
   }
 
+  /* The page's icons are gone by halfway, the coming ones start there, so the two never overlap. */
   [data-layer="base"] {
-    opacity: calc(1 - var(--phone-layout-p));
+    opacity: calc(1 - 2 * var(--phone-layout-p));
   }
 
   [data-phone-strip][data-over="list"] [data-layer="list"],
   [data-phone-strip][data-over="panel"] [data-layer="panel"] {
-    opacity: var(--phone-layout-p);
+    opacity: calc(2 * var(--phone-layout-p) - 1);
   }
 
   [data-phone-strip][data-front="base"] [data-layer="base"],
@@ -712,16 +725,24 @@ html[data-phone-column] {
       scale: 0.92;
     }
 
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    /* The selected one's fill sits a little inside the capsule, as iOS draws a tab bar's. */
     &[aria-pressed="true"] {
       color: var(--foreground);
       background-color: color-mix(in srgb, var(--foreground) 9%, transparent);
+      background-clip: padding-box;
+      border: 3px solid transparent;
     }
 
     /* BB's own icons, at the strip's size and in its tone. */
     :is(svg, img, [data-icon-root]) {
       grid-area: 1 / 1;
-      width: calc(var(--spacing, 0.25rem) * 6);
-      height: calc(var(--spacing, 0.25rem) * 6);
+      width: var(--phone-layout-icon);
+      height: var(--phone-layout-icon);
       color: inherit;
     }
 
@@ -734,16 +755,16 @@ html[data-phone-column] {
       display: none;
     }
 
-    /* A badge sits at the button's corner. */
+    /* A badge sits at the button's corner, clear of the capsule's round ends. */
     > span:not([data-icon-root]):empty {
       position: absolute;
-      top: 6px !important;
-      right: 6px !important;
+      top: 9px !important;
+      right: 9px !important;
     }
 
-    > span.absolute {
-      top: 2px;
-      right: 0;
+    > span.absolute:not(:empty) {
+      top: 4px !important;
+      right: 3px !important;
     }
 
     /* The right panel's previous and next tab point up and down. */
@@ -810,72 +831,39 @@ html[data-phone-column] {
   }
 
   /*
-   * The message box waits for a long press on the strip's microphone, which
-   * marks the thread's pane, and stays while it holds a draft or an
-   * attachment. Voice messages record and send without it, recording bar
-   * and all, even over a draft. Everything around it stays, such as an
-   * agent's question, and BB's own microphone goes: the strip's has its
-   * place.
+   * The message box, a thread's or the home page's, waits for a long press on
+   * the strip's microphone, which marks the box's page, and stays while it
+   * holds a draft or an attachment. Voice messages record and send without
+   * it, recording bar and all. Everything around it stays, such as an
+   * agent's question or a new thread's project, and BB's own microphone
+   * goes: the strip's has its place.
    */
-  :not([data-phone-compose]) > [data-thread-window] form[data-promptbox][data-promptbox-voice-active],
+  :is([data-thread-window], [data-testid="root-compose-compact-home"]) form[data-promptbox][data-promptbox-voice-active],
   :not([data-phone-compose])
     > [data-thread-window]
     form[data-promptbox]:not(:has(.ProseMirror > :not(p.is-editor-empty), [data-promptbox-attachments])),
-  [data-thread-window] form[data-promptbox] button[aria-label="Start voice input"] {
+  [data-testid="root-compose-compact-home"]:not([data-phone-compose])
+    form[data-promptbox]:not(:has(.ProseMirror > :not(p.is-editor-empty), [data-promptbox-attachments])),
+  :is([data-thread-window], [data-testid="root-compose-compact-home"])
+    form[data-promptbox]
+    button[aria-label="Start voice input"] {
     display: none;
   }
 
   /* ---------- A phone's thread list and right panel ---------- */
 
   &[data-phone-layout] {
-    /* The counts of running servers and shared ports below the home page's box: not on a phone. */
-    [data-bb-plugin]:has(> div > button[aria-label*=" shared on "], > div > button[aria-label$=" running"]) {
-      display: none;
-    }
-
     /*
-     * The thread list opens at BB's width and floats on the canvas as a
-     * pane; the thread slides aside as BB slides it, and once it rests, what
-     * still shows of it floats beside the list as a pane too, and closes the
-     * list on a tap. Its own rail, Settings, New thread and the footer with
-     * the plan limits are in the strip or go.
+     * The thread list opens at BB's width, and the thread slides aside as BB
+     * slides it, at its own size. The list's rail, Settings and New thread
+     * are in the strip; its footer, with the plan limits, floats at its
+     * bottom as a glass bar across the list, level with the strip's bottom
+     * circle, as the strip is a glass bar down the screen.
      */
-    [data-testid="app-layout-root"] {
-      background-color: var(--phone-layout-canvas);
-    }
-
-    :is(main[data-sidebar-shelf], [data-testid="sidebar-mobile-backdrop"]) {
-      clip-path: inset(0);
-      transition:
-        translate 220ms cubic-bezier(0.32, 0.72, 0, 1),
-        clip-path 220ms cubic-bezier(0.32, 0.72, 0, 1);
-    }
-
-    /* Not while a finger drags it: BB writes the drag's offset inline, which a clip can't follow. */
-    :is(main[data-sidebar-shelf="open"], [data-testid="sidebar-mobile-backdrop"][data-state="open"]):not([style*="translate"]) {
-      clip-path: inset(
-        var(--phone-layout-pane-gap) calc(var(--sidebar-width-mobile) + var(--phone-layout-strip))
-          var(--phone-layout-pane-gap) var(--phone-layout-pane-gap) round var(--phone-layout-pane-radius)
-      );
-    }
-
     [role="dialog"][data-side="left"] {
-      background-color: var(--phone-layout-canvas);
-
-      > [data-sidebar="sidebar"] {
-        margin: var(--phone-layout-pane-gap) 0 var(--phone-layout-pane-gap) var(--phone-layout-pane-gap);
-        padding-top: 0;
-        overflow: hidden;
-        border-radius: var(--phone-layout-pane-outer) var(--phone-layout-pane-radius) var(--phone-layout-pane-radius)
-          var(--phone-layout-pane-outer);
-        background-color: var(--sidebar);
-        box-shadow: var(--phone-layout-glass-shadow);
-      }
-
       :is(
         [data-testid="sidebar-navigation-rail"],
         [data-sidebar="sidebar"] > div > .col-start-1,
-        [data-testid="sidebar-footer-body"],
         [data-testid="app-sidebar-top-reserve-row"] button[aria-label^="New thread"]
       ) {
         display: none;
@@ -885,8 +873,31 @@ html[data-phone-column] {
         grid-template-columns: minmax(0, 1fr);
       }
 
-      [data-testid="nav-rail-sidebar-body"] {
-        grid-area: 1 / 1;
+      :is([data-testid="nav-rail-sidebar-body"], [data-testid="sidebar-footer-body"]) {
+        grid-column: 1;
+      }
+
+      [data-sidebar="footer"] {
+        min-height: 0;
+        /* BB already keeps the room for the home indicator below the list. */
+        padding: var(--phone-layout-group-gap) var(--phone-layout-card-inset)
+          max(0px, calc(var(--phone-layout-card-bottom) - env(safe-area-inset-bottom, 0px)));
+
+        > ul[data-sidebar="menu"] {
+          justify-content: space-around;
+          height: var(--phone-layout-circle);
+          padding: 0 var(--phone-layout-capsule-padding);
+          border-radius: 999px;
+          background-color: var(--phone-layout-glass);
+          -webkit-backdrop-filter: var(--phone-layout-glass-blur);
+          backdrop-filter: var(--phone-layout-glass-blur);
+          box-shadow: var(--phone-layout-glass-shadow);
+        }
+
+        :is(button, a) {
+          min-height: calc(var(--phone-layout-circle) - 2 * var(--phone-layout-capsule-padding));
+          border-radius: 999px;
+        }
       }
     }
 
@@ -904,33 +915,11 @@ html[data-phone-column] {
     }
   }
 
-  /* ---------- A desktop's layout ---------- */
-
-  /*
-   * Where BB lays the page out for a desktop, as on an open foldable on its
-   * side, the docked thread list and the page float on the canvas as two
-   * panes, and the right panel beside the thread keeps BB's own row of tabs.
-   */
-  @media (width >= 48rem) {
-    [data-testid="app-layout-root"] {
-      background-color: var(--phone-layout-canvas);
-    }
-
-    [data-sidebar="panel"]:not([role="dialog"]) > [data-sidebar="sidebar"] {
-      margin: var(--phone-layout-pane-gap);
-      width: calc(100% - 2 * var(--phone-layout-pane-gap));
-      height: calc(100% - 2 * var(--phone-layout-pane-gap));
-      overflow: hidden;
-      border-radius: var(--phone-layout-pane-outer) var(--phone-layout-pane-radius) var(--phone-layout-pane-radius)
-        var(--phone-layout-pane-outer);
-      box-shadow: var(--phone-layout-glass-shadow);
-    }
-
-    main[data-sidebar="inset"] {
-      margin: var(--phone-layout-pane-gap);
-      overflow: hidden;
-      border-radius: var(--phone-layout-pane-radius);
-      box-shadow: var(--phone-layout-glass-shadow);
+  /* BB's sheets, such as a thread's menu, keep a sheet's width on a wide screen. */
+  @media (width >= 37.5rem) {
+    [data-vaul-drawer][data-vaul-drawer-direction="bottom"] {
+      max-width: 28rem;
+      margin-inline: auto;
     }
   }
 

@@ -34,16 +34,20 @@ export function startPhoneLayout(doc: Document): () => void {
     const { width, height } = win.screen;
     const [short, long] = [Math.min(width, height), Math.max(width, height)];
     const square = touch.matches && short / long >= NEAR_SQUARE;
-    const across = landscape.matches ? long : short;
+    // The device's own turn, which a keyboard can't fake as a viewport's can.
+    const turned = win.screen.orientation?.type.startsWith("landscape") ?? landscape.matches;
+    const across = turned ? long : short;
     const fit = square && across >= 768 && across <= FIT_UP_TO;
     const scale = fit ? (across / PHONE_WIDTH).toFixed(4) : "1.0";
     if (meta) {
       // Only these change, so the zoom lock's other limits stay.
       let content = meta.content.replace(/(^|,\s*)width=[^,]+/, `$1width=${fit ? PHONE_WIDTH : "device-width"}`);
-      for (const key of ["initial-scale", "maximum-scale"])
-        content = content.replace(new RegExp(`${key}=[^,]+`), `${key}=${scale}`);
+      content = content.replace(/initial-scale=[^,]+/, `initial-scale=${scale}`);
+      content = content.replace(/maximum-scale=[^,]+/, `maximum-scale=${scale}`);
       if (content !== meta.content) meta.content = content;
     }
+    // app.css keeps the strip at the status bar's size, whatever the page's scale.
+    root.style.setProperty("--phone-layout-zoom", scale);
     root.toggleAttribute("data-phone-layout", phone.matches);
     root.toggleAttribute(COLUMN, square);
   };
@@ -59,6 +63,7 @@ export function startPhoneLayout(doc: Document): () => void {
     touch.removeEventListener("change", sync);
     landscape.removeEventListener("change", sync);
     win.removeEventListener("resize", sync);
+    root.style.removeProperty("--phone-layout-zoom");
     if (meta)
       meta.content = meta.content
         .replace(/(^|,\s*)width=[^,]+/, "$1width=device-width")

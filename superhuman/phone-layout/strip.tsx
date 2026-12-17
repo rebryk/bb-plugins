@@ -8,7 +8,7 @@ import { VoiceButton } from "./voice";
  * surface's own buttons. A stand-in shows its button's icon and state, and
  * taps the button, which app.css hides where it was.
  */
-type Stand = { selector: string; label: string; html: string; pressed: boolean; menu: boolean };
+type Stand = { selector: string; label: string; html: string; pressed: boolean; disabled: boolean; menu: boolean };
 type Layer = { top?: Stand; capsule: Stand[]; bottom?: Stand; voice?: boolean };
 // The page underneath, a thread or the home page, and what can slide over it.
 type Layers = { base: Layer | null; list: Layer | null; panel: Layer | null };
@@ -39,24 +39,32 @@ function stand(selector: string): Stand | null {
     label: source.getAttribute("aria-label") ?? source.title ?? "",
     html: source.innerHTML + badges,
     pressed: source.getAttribute("aria-pressed") === "true" || source.getAttribute("aria-current") === "page",
+    disabled: source.matches(":disabled") || source.getAttribute("aria-disabled") === "true",
     menu: source.getAttribute("aria-haspopup") === "menu",
   };
 }
 
 function readBase(): Layer | null {
   const trigger = stand('button[data-sidebar="trigger"]') ?? undefined;
-  if (document.querySelector(`${HEADER} [data-thread-header-workflow-actions]`)) {
+  // Where BB splits the screen, the focused thread's header.
+  const pane = document.querySelector<HTMLElement>('[data-split-pane-id][data-focused="true"]')?.dataset.splitPaneId;
+  const header = pane ? `[data-split-pane-id="${css(pane)}"] ${HEADER}` : HEADER;
+  if (document.querySelector(`${header} [data-thread-header-workflow-actions]`)) {
     // The header's buttons in their order, the thread's menu last, as a More
     // menu ends a toolbar.
-    const labels = [...document.querySelectorAll<HTMLElement>(`${HEADER} button[aria-label]`)]
+    const labels = [...document.querySelectorAll<HTMLElement>(`${header} button[aria-label]`)]
       .filter((button) => button.getClientRects().length > 0 && !button.closest(RUNNING))
       .map((button) => button.getAttribute("aria-label")!)
       .filter((label, i, all) => !LEFT_OUT.test(label) && all.indexOf(label) === i)
       .sort((a, b) => Number(a === "Thread actions") - Number(b === "Thread actions"));
-    return { top: trigger, capsule: present(labels.map((label) => stand(labelled(HEADER, label)))), voice: true };
+    return { top: trigger, capsule: present(labels.map((label) => stand(labelled(header, label)))), voice: true };
   }
   if (document.querySelector('[data-testid="root-compose-compact-home"]'))
-    return { top: trigger, capsule: present([stand('[data-pane-content] > div.fixed > button[aria-label*="right panel"]')]) };
+    return {
+      top: trigger,
+      capsule: present([stand('[data-pane-content] > div.fixed > button[aria-label*="right panel"]')]),
+      voice: true,
+    };
   // Any other page still opens the thread list from the strip.
   return trigger ? { top: trigger, capsule: [] } : null;
 }
@@ -90,7 +98,8 @@ function readPanel(): Layer | null {
 function read(): Model {
   const layers = { base: readBase(), list: readList(), panel: readPanel() };
   const flat = (layer: Layer | null) =>
-    layer && [layer.voice, ...[layer.top, ...layer.capsule, layer.bottom].map((s) => s && [s.label, s.pressed, s.html])];
+    layer &&
+    [layer.voice, ...[layer.top, ...layer.capsule, layer.bottom].map((s) => s && [s.selector, s.pressed, s.disabled, s.html])];
   return { ...layers, key: JSON.stringify([location.pathname, ...Object.values(layers).map(flat)]) };
 }
 
@@ -125,6 +134,7 @@ function Button({ item }: { item: Stand }) {
       aria-label={item.label}
       title={item.label}
       aria-pressed={item.pressed || undefined}
+      disabled={item.disabled}
       onClick={(event) => press(item, event.currentTarget)}
       dangerouslySetInnerHTML={{ __html: item.html }}
     />
@@ -158,7 +168,7 @@ function useModel(on: boolean) {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["data-state", "aria-pressed", "aria-current", "aria-label", "class"],
+      attributeFilter: ["data-state", "data-focused", "aria-pressed", "aria-current", "aria-disabled", "aria-label", "disabled", "class"],
     });
     update();
     return () => {
@@ -174,31 +184,59 @@ function useModel(on: boolean) {
  * Follows the page as it slides, under a finger or on its own, and hands the
  * strip how far the thread list or the right panel has come over it: the
  * page's offset against how far BB slides it for each, the list's width,
- * min(86vw, 360px), or the whole page for the panel.
+ * min(86vw, 360px), or the whole page for the panel. It runs while a touch,
+ * a transition or a drawer's change can move the page, and rests once the
+ * page has stood still for a moment. A panel whose buttons BB hasn't
+ * mounted yet, as while a finger drags it in, leaves the page's in front.
  */
 function useSlide(strip: RefObject<HTMLDivElement | null>, on: boolean) {
   useEffect(() => {
     if (!on) return;
     let frame = 0;
+    let still = 0;
     let last = "";
     const follow = () => {
-      frame = requestAnimationFrame(follow);
+      frame = 0;
       const el = strip.current;
       const main = document.querySelector<HTMLElement>('main[data-sidebar="inset"]');
       if (!el || !main) return;
-      // Where the page stands now, mid-slide too, in pixels.
       const offset = main.getBoundingClientRect().left;
-      const over = offset > 0.5 ? "list" : offset < -0.5 ? "panel" : "";
+      let over = offset > 0.5 ? "list" : offset < -0.5 ? "panel" : "";
+      if (over === "panel" && !document.querySelector(`[data-testid="secondary-panel-shelf"] ${CHROME}`)) over = "";
       const width = over === "list" ? Math.min(innerWidth * 0.86, 360) : main.offsetWidth;
       const p = over ? Math.min(1, Math.abs(offset) / width).toFixed(3) : "0";
-      if (`${over} ${p}` === last) return;
-      last = `${over} ${p}`;
-      el.style.setProperty("--phone-layout-p", p);
-      el.dataset.over = over;
-      el.dataset.front = Number(p) >= 0.5 ? "over" : "base";
+      const front = Number(p) >= 0.5 ? (over as "list" | "panel") : "base";
+      const next = `${over} ${p}`;
+      still = next === last ? still + 1 : 0;
+      if (next !== last) {
+        last = next;
+        el.style.setProperty("--phone-layout-p", p);
+        el.dataset.over = over;
+        el.dataset.front = front === "base" ? "base" : "over";
+        // Only the side in front takes taps and focus.
+        for (const layer of el.querySelectorAll<HTMLElement>("[data-layer]"))
+          layer.inert = layer.dataset.layer !== front;
+      }
+      if (still < 12) frame = requestAnimationFrame(follow);
     };
-    follow();
-    return () => cancelAnimationFrame(frame);
+    const kick = () => {
+      still = 0;
+      if (!frame) frame = requestAnimationFrame(follow);
+    };
+    const events = ["touchstart", "touchmove", "transitionrun", "transitionend"];
+    for (const type of events) document.addEventListener(type, kick, { capture: true, passive: true });
+    const observer = new MutationObserver(kick);
+    observer.observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-sidebar-shelf", "data-panel-shelf"],
+    });
+    kick();
+    return () => {
+      for (const type of events) document.removeEventListener(type, kick, { capture: true });
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, [on]);
 }
 

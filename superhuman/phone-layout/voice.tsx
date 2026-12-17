@@ -4,7 +4,7 @@ import { tap } from "../haptics/drawers";
 
 // app.css shows a thread's message box while its pane has this mark.
 const COMPOSE = "data-phone-compose";
-const FORM = ":scope > [data-thread-window] [data-app-composer] form[data-promptbox]";
+const FORM = "[data-app-composer] form[data-promptbox]";
 // BB marks its message box while it records or transcribes.
 const VOICE_ACTIVE = "data-promptbox-voice-active";
 // A press this long switches to typing; a shorter one is a tap.
@@ -21,20 +21,24 @@ const POPUPS = '[role="menu"], [role="dialog"], [role="listbox"], [data-radix-po
 type Phase = "idle" | "starting" | "recording" | "sending";
 type Press = { id: number; x: number; y: number; timer: number; long: boolean };
 
-/** The thread in view: the focused pane's, where BB splits the screen. */
+/**
+ * What the microphone writes to: the thread in view, the focused pane's where
+ * BB splits the screen, or the home page's message box for a new thread.
+ */
 function pane() {
   const thread =
     document.querySelector('[data-split-pane-id][data-focused="true"] [data-thread-window]') ??
     document.querySelector("[data-thread-window]");
-  return thread?.parentElement ?? null;
+  return thread?.parentElement ?? document.querySelector<HTMLElement>('[data-testid="root-compose-compact-home"]');
 }
 
 /**
- * The strip's main action on a thread: a tap starts a voice message, another
- * tap sends it, and a long press switches to typing. It drives BB's own
- * microphone in the thread's message box, which app.css keeps hidden,
- * recording bar included, unless typing or a draft needs it: Start voice
- * input, then the recording bar's Send voice input.
+ * The strip's main action on a thread and on the home page: a tap starts a
+ * voice message, another tap sends it, as a reply or a new thread, and a
+ * long press switches to typing. It drives BB's own microphone in the
+ * message box, which app.css keeps hidden, recording bar included, unless
+ * typing or a draft needs it: Start voice input, then the recording bar's
+ * Send voice input.
  */
 export function VoiceButton() {
   const [phase, setPhaseState] = useState<Phase>("idle");
@@ -45,12 +49,17 @@ export function VoiceButton() {
   const sendOnStart = useRef(false);
   const dropOnStart = useRef(false);
   const startedAt = useRef(0);
+  // The message box a recording started in: its sends and cancels stay there.
+  const recordingIn = useRef<HTMLFormElement | null>(null);
 
   const setPhase = (next: Phase) => {
     current.current = next;
     setPhaseState(next);
   };
-  const form = () => pane()?.querySelector<HTMLFormElement>(FORM) ?? null;
+  const form = () =>
+    (recordingIn.current?.isConnected ? recordingIn.current : null) ??
+    pane()?.querySelector<HTMLFormElement>(FORM) ??
+    null;
   const control = (label: string) =>
     form()?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
 
@@ -92,9 +101,11 @@ export function VoiceButton() {
           setPhase("sending");
         } else setPhase("recording");
       } else if (phase === "recording" || phase === "sending") {
+        recordingIn.current = null;
         setPhase("idle");
       } else if (phase === "starting" && Date.now() - startedAt.current > START_MS) {
         sendOnStart.current = false;
+        recordingIn.current = null;
         setPhase("idle");
       } else if (dropOnStart.current && Date.now() - startedAt.current > START_MS) {
         dropOnStart.current = false;
@@ -138,6 +149,7 @@ export function VoiceButton() {
       // A voice message leaves typing; a draft keeps its box once it is sent.
       pane()?.removeAttribute(COMPOSE);
       dropOnStart.current = false;
+      recordingIn.current = form();
       mic.click();
       startedAt.current = Date.now();
       setPhase("starting");

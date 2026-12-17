@@ -66,11 +66,12 @@ put while the list or the panel slides over the page; its buttons fade into
 the new ones and its capsule grows or shrinks as far as the slide has gone. A
 thread's strip has the thread list's button, the thread's buttons with its
 menu last, and a microphone: a tap starts a voice message, another tap sends
-it, and a long press opens the message box for typing. New thread moves to
-the thread's menu. The thread list floats as a pane beside what still shows
-of the thread, and an open foldable on its side keeps the phone layout, a
-little larger. On a phone the counts of running servers and shared ports
-below the home page's message box are left out.
+it, and a long press opens the message box for typing. The home page's strip
+ends with the same microphone, for a new thread. New thread moves to the
+thread's menu. The thread list's footer, with the plan limits, floats at its
+bottom as a glass bar, and an open foldable on its side keeps the phone
+layout, a little larger. On a phone the counts of running servers and shared
+ports below the home page's message box are left out.
 
 Dismiss Cards keeps a card hidden through a new count or running time, and
 only in the browser where you hid it. The background card comes back when

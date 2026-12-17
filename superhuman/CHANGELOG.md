@@ -10,11 +10,12 @@ gets a new version. Each version is tagged `superhuman/v<version>`.
   strip at the right, glass circles and a capsule on the status bar's center
   line. The strip stays put while the thread list or the right panel slides
   over the page, and its buttons change as far as the slide has gone. A
-  thread's strip ends with a microphone: a tap starts a voice message,
-  another tap sends it, and a long press opens the message box for typing.
-  New thread moves to the thread's menu.
-- The thread list floats as a pane beside what still shows of the thread, and
-  an open foldable on its side keeps the phone layout, a little larger.
+  thread's strip and the home page's end with a microphone: a tap starts a
+  voice message, another tap sends it, and a long press opens the message box
+  for typing. New thread moves to the thread's menu.
+- The thread list's footer, with the plan limits, floats at its bottom as a
+  glass bar, and an open foldable on its side keeps the phone layout, a little
+  larger.
 - On a phone the counts of running servers and shared ports below the home
   page's message box are left out.
 
