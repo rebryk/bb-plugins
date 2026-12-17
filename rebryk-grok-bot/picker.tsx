@@ -128,7 +128,7 @@ function Setup({
             onChange={(e) => setConfirmed(e.target.checked)}
             disabled={busy}
           />
-          I checked the name. If it’s new, Grok will create an empty bot.
+          I checked the exact name of an existing Grok bot.
         </label>
       )}
       {name && !valid && (

@@ -37,7 +37,7 @@ async function connect(args) {
   if (values.chats.set && !args.includes("--replace"))
     return "Chats already configured. Use --replace with the full list to reconnect.";
   console.log(
-    "Sign in to Cursor in your browser. Unknown bot names create new bots.",
+    "Sign in to Cursor in your browser. Use the exact names of your bots.",
   );
   const { apiKey: key } = await Cursor.auth.login({
     store: null,
@@ -48,31 +48,38 @@ async function connect(args) {
     // The SDK can show its fallback login link on an interactive terminal.
     onLoginUrl: process.stderr.isTTY ? undefined : () => {},
   });
+  const backend = {
+    method: "POST",
+    redirect: "error",
+    credentials: "omit",
+    signal: AbortSignal.timeout(15000),
+  };
+  const headers = (token) => ({
+    Authorization: "Bearer " + token,
+    "Content-Type": "application/json",
+    "Connect-Protocol-Version": "1",
+  });
+  const exchange = await fetch(
+    "https://api2.cursor.sh/auth/exchange_user_api_key",
+    { ...backend, headers: headers(key), body: "{}" },
+  );
+  if (!exchange.ok) return "Grok Bot could not sign in. Check your account.";
+  const { accessToken } = await exchange.json();
+  const roster = await fetch(
+    "https://api2.cursor.sh/aiserver.v1.GrokBotService/ListGrokBotAgents",
+    { ...backend, headers: headers(accessToken), body: "{}" },
+  );
+  if (!roster.ok)
+    return "Grok Bot could not list your bots. Check your account.";
+  const { agents = [] } = await roster.json();
   const chats = [];
   for (const name of names) {
-    const result = await fetch("https://api.cursor.com/v0/grokbot/sessions", {
-      method: "POST",
-      redirect: "error",
-      credentials: "omit",
-      headers: {
-        Authorization: "Bearer " + key,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ name }),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!result.ok)
-      return "Grok Bot could not open this chat. Check your account.";
-    const session = await result.json();
-    if (
-      session.name !== name ||
-      !/^[\w-]{1,128}$/.test(session.id) ||
-      typeof session.id !== "string"
-    )
-      return "Unexpected session. Check the exact name in Grok Bot.";
+    const found = agents.filter((a) => a.name === name);
+    if (found.length !== 1 || !/^[\w-]{1,128}$/.test(found[0].id))
+      return `Check the exact name of "${name}" in Grok Bot.`;
     chats.push({
       name,
-      session: session.id,
+      session: found[0].id,
       key,
       projectId,
       tools: args.includes("--tools"),

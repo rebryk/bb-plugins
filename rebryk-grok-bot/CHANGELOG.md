@@ -5,7 +5,7 @@ gets a new version. Each version is tagged `rebryk-grok-bot/v<version>`.
 
 ## 0.1.0 (2026-12-12)
 
-- First release. Create or connect a bot from the Grok Bot tab or the
+- First release. Connect an existing bot from the Grok Bot tab or the
   composer’s **+** menu. Pick the BB project and see the Grok Bot logo in
   the sidebar. Archive the thread to reconnect in another project.
 - Return to the same thread across devices. Move a draft within its project

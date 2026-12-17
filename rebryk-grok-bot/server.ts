@@ -589,8 +589,6 @@ export default async function plugin(bb: BbPluginApi) {
               error: "Set the Grok Bot account key in plugin settings first.",
             };
           signal.throwIfAborted();
-          error =
-            "Grok may have created a bot. Check its name in Grok before trying again.";
           const session = await openSession(key, name, mode, signal);
           if (chats.some((b) => b.chat.session === session))
             return {

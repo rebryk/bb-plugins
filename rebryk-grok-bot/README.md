@@ -24,13 +24,11 @@ Open **Grok Bots** in the composer's **+** menu. With a bot configured,
 you can also open the **Grok Bot** tab in the model picker. It lists each
 synced bot with its project. The two actions use the same setup form.
 
-- **New Grok Bot** creates a bot by name and opens its BB thread. Choose
-  its picture and color later in Grok. BB refuses to import an existing
-  conversation through this action.
+- **New Grok Bot** cannot create bots: Grok's API no longer offers that.
+  Create the bot in Grok, then use **Connect existing bot**.
 - **Connect existing bot** imports a conversation into the project you
-  choose. Check the exact name. **Grok creates an empty bot for an unknown
-  name**, even when connecting. BB asks you to confirm this before sending
-  the name. An existing BB link opens the same thread.
+  choose. BB looks up the exact name in your Grok bots and never creates
+  a bot. An existing BB link opens the same thread.
 - Several bots can share one project. To change a bot's project, archive
   its BB thread first. Use **Connect existing bot** with the same name and
   the new project. BB keeps the old copy in the archive and imports the
@@ -51,8 +49,8 @@ clients call the setup RPC directly. Only use a personal, trusted server.
 Run these commands in a terminal on the machine running BB, from the
 `rebryk-grok-bot` directory of this repository. Use Node 22.13 or later.
 Set `BB_SERVER_URL` to BB's loopback HTTP origin and `BB_PROJECT_ID` to
-the project that may import your history. Check the exact bot name first.
-**The session API creates a new bot if the name does not exist.**
+the project that may import your history. Use the exact names of bots
+that already exist in Grok.
 
 ```sh
 npm install --no-save --ignore-scripts @cursor/sdk@1.5.6
@@ -79,7 +77,8 @@ after 90 days. Revoke unused keys in Cursor. Clear **Grok Bot chats** and
 remain.
 
 For manual setup, the secret holds a JSON array. Each entry has a display
-`name`, a Grok Bot `session` ID, a Cursor API `key` and a BB `projectId`.
+`name`, the bot's Grok server ID as `session`, a Cursor API `key` and a BB
+`projectId`.
 Optional `tools` enables MCP for references. Optional `replaces` hides a
 legacy routine alias. Chats already hide routines with the same name. Keep
 the JSON out of chats and logs.
@@ -94,7 +93,8 @@ the JSON out of chats and logs.
 - Messages written in Grok appear as **You · Grok Bot** quotes in BB. The
   bridge can add messages to the timeline without starting another agent.
   Other BB threads can refer to those messages like any other thread output.
-  Edits appear as updates. Deletions do not remove earlier copies. View
+  Edits to the 20 newest entries appear as updates. Deletions do not
+  remove earlier copies. View
   calls, attachments and interactive cards in Grok.
 - Replies use BB's text formatting, including lists, bold and inline code.
   Simple HTTPS links stay clickable. Check their destination before opening.
@@ -104,10 +104,9 @@ the JSON out of chats and logs.
   existing Grok conversation again. The server keeps a thread ID, sequence
   numbers and hashes of the outgoing message and up to 32 recent entries
   in plugin storage. It saves the actual conversation in the BB thread.
-- The chat transport follows the experimental `/v0/grokbot/sessions` API
-  used by
-  [Cursor BDK 0.2.18](https://www.npmjs.com/package/@cursor/bdk/v/0.2.18).
-  Its availability and format can change.
+- The chat transport uses the Grok Bot desktop app's undocumented
+  `GrokBotService` on `api2.cursor.sh`, with an access token exchanged for
+  the Cursor API key. Its availability and format can change.
 
 ## Share selected context
 

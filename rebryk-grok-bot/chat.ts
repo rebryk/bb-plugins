@@ -13,7 +13,7 @@ export const botName = z
   .regex(/^[\p{L}\p{N}_ -]{1,48}$/u);
 export const accountKey = z.string().regex(/^[\w.+/=-]{16,512}$/);
 const session = z.string().regex(/^[\w-]{1,128}$/);
-const endpoint = "https://api.cursor.com/v0/grokbot/sessions";
+const backend = "https://api2.cursor.sh";
 const config = z
   .array(
     z.strictObject({
@@ -46,31 +46,35 @@ export function parseChats(value = "") {
 type Chat = ReturnType<typeof parseChats>[number];
 type Kv = BbPluginApi["storage"]["kv"];
 const sequence = z.string().regex(/^\d{1,24}$/);
-const tail = z.union([sequence, z.literal("-1")]);
-const sessionResponse = z.object({
-  id: session,
-  name: z.string(),
-  latestUpdatedSeq: tail,
-  createdAtMs: z.number(),
+const roster = z.object({
+  agents: z
+    .array(z.object({ id: z.string(), agentId: z.string(), name: z.string() }))
+    .default([]),
 });
-const page = z.object({
-  entries: z.array(
-    z.object({
-      seq: sequence,
-      updatedSeq: sequence,
-      kind: z.string(),
-      role: z.string().optional(),
-      text: z.string().optional(),
-    }),
-  ),
-  latestUpdatedSeq: tail,
-  turn: z.object({
-    idle: z.boolean(),
-    inFlight: z.boolean(),
-    queued: z.number().int().nonnegative(),
-  }),
+const transcript = z.object({
+  entries: z
+    .array(
+      z.object({
+        seq: sequence,
+        updatedSeq: sequence,
+        entryKind: z.string(),
+        body: z.string().optional(),
+      }),
+    )
+    .default([]),
 });
-type Entry = z.infer<typeof page>["entries"][number];
+const statuses = z.object({
+  statuses: z
+    .array(z.object({ isRunning: z.boolean().optional() }))
+    .default([]),
+});
+interface Entry {
+  seq: string;
+  updatedSeq: string;
+  kind: string;
+  role?: string;
+  text?: string;
+}
 interface Progress {
   thread: string;
   cursor: string;
@@ -87,22 +91,23 @@ function echoHash(text: string) {
   return digest(text.trim().replace(/\r\n?/g, "\n").normalize());
 }
 
-async function request(
-  key: string,
-  signal: AbortSignal,
+async function post(
   path: string,
-  body?: object,
+  bearer: string,
+  signal: AbortSignal,
+  body: object,
 ) {
-  const response = await fetch(endpoint + path, {
-    method: body ? "POST" : "GET",
+  const response = await fetch(backend + path, {
+    method: "POST",
     headers: {
-      Authorization: "Bearer " + key,
+      Authorization: "Bearer " + bearer,
       "Content-Type": "application/json",
+      "Connect-Protocol-Version": "1",
     },
     credentials: "omit",
     redirect: "error",
     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-    body: body ? JSON.stringify(body) : undefined,
+    body: JSON.stringify(body),
   });
   if (!response.ok) {
     void response.body?.cancel().catch(() => {});
@@ -115,63 +120,138 @@ async function request(
   return response.json();
 }
 
-// The API only has get-or-create. Follow the BDK's empty, recent session
-// check. Never import a pre-existing transcript through the Create action.
+// GrokBotService takes a short-lived access token, exchanged for the key.
+const tokens = new Map<string, { token: string; until: number }>();
+async function request(
+  key: string,
+  signal: AbortSignal,
+  method: string,
+  body: object,
+) {
+  let cached = tokens.get(key);
+  if (!cached || cached.until < Date.now()) {
+    const { accessToken } = z
+      .object({ accessToken: z.string() })
+      .parse(await post("/auth/exchange_user_api_key", key, signal, {}));
+    cached = { token: accessToken, until: Date.now() + 50 * 60000 };
+    tokens.set(key, cached);
+  }
+  return post(
+    "/aiserver.v1.GrokBotService/" + method,
+    cached.token,
+    signal,
+    body,
+  ).catch((error) => {
+    tokens.delete(key);
+    throw error;
+  });
+}
+
+// A chat's session is the bot's server id. Reads and sends take its agent id.
+const agents = new Map<string, string>();
+async function agentId(bot: Chat, signal: AbortSignal) {
+  const known = agents.get(bot.chat.session);
+  if (known) return known;
+  const list = roster.parse(
+    await request(bot.key, signal, "ListGrokBotAgents", {}),
+  );
+  const agent = list.agents.find((a) => a.id === bot.chat.session);
+  if (!agent)
+    throw new UserError("Check that the bot still exists in Grok Bot.");
+  agents.set(bot.chat.session, agent.agentId);
+  return agent.agentId;
+}
+
+// Bots are made in Grok Bot. Resolve the exact name and never create one.
 export async function openSession(
   key: string,
   name: string,
   mode: "create" | "connect",
   signal: AbortSignal,
 ) {
-  const started = Date.now();
-  const result = sessionResponse.parse(
-    await request(key, signal, "", { name }),
+  const list = roster.parse(
+    await request(key, signal, "ListGrokBotAgents", {}),
   );
-  if (result.name !== name)
-    throw new UserError("Check the exact bot name in Grok Bot.");
-  if (
-    mode === "create" &&
-    (result.latestUpdatedSeq !== "-1" || result.createdAtMs < started - 60_000)
-  )
+  const found = list.agents.filter((a) => a.name === name);
+  if (mode === "create")
     throw new UserError(
-      "This bot may already exist. Choose Connect existing bot to import its chat.",
+      found.length
+        ? "This bot already exists. Choose Connect existing bot to import its chat."
+        : "Create the bot in Grok Bot, then choose Connect existing bot.",
     );
-  return result.id;
+  if (found.length !== 1)
+    throw new UserError("Check the exact bot name in Grok Bot.");
+  return session.parse(found[0].id);
 }
 
-// Changes arrive in update order. Sort each batch in conversation order
-// and checkpoint large imports so a failed read can resume.
+function decode({
+  seq,
+  updatedSeq,
+  entryKind: kind,
+  body,
+}: z.infer<typeof transcript>["entries"][number]): Entry {
+  let data: {
+    role?: unknown;
+    content?: unknown;
+    message?: { type?: unknown; content?: unknown };
+  } = {};
+  try {
+    data = JSON.parse(Buffer.from(body ?? "", "base64").toString()) ?? {};
+  } catch {}
+  const text =
+    kind === "message"
+      ? data.content
+      : data.message?.type === "text"
+        ? data.message.content
+        : undefined;
+  return {
+    seq,
+    updatedSeq,
+    kind,
+    role: typeof data.role === "string" ? data.role : undefined,
+    text: typeof text === "string" ? text : undefined,
+  };
+}
+
+// Pages run back from the newest entry. An edit keeps its seq and gets a
+// new updatedSeq, so the first page also catches recent edits. Return
+// changes in update order, 500 at a time, so a failed import resumes.
 async function read(bot: Chat, signal: AbortSignal, cursor: string) {
-  const rows = new Map<string, Entry>();
-  for (let i = 1; ; i++) {
+  const agent = await agentId(bot, signal);
+  const rows: Entry[] = [];
+  let beforeSeq: string | undefined;
+  for (let i = 0; i < 50; i++) {
     signal.throwIfAborted();
-    const data = page.parse(
-      await request(
-        bot.key,
-        signal,
-        "/" + bot.chat.session + "/entries?afterUpdatedSeq=" + cursor,
-      ),
+    const limit = i ? 100 : 20;
+    const { entries } = transcript.parse(
+      await request(bot.key, signal, "ListGrokBotTranscriptEntries", {
+        agentId: agent,
+        sessionId: "",
+        limit,
+        beforeSeq,
+      }),
     );
-    for (const entry of data.entries) {
-      if (BigInt(entry.updatedSeq) <= BigInt(cursor))
-        throw new Error("Invalid Grok cursor");
-      rows.set(entry.seq, entry);
-      cursor = entry.updatedSeq;
-    }
-    const more = BigInt(cursor) < BigInt(data.latestUpdatedSeq);
-    if (more && !data.entries.length) throw new Error("Incomplete Grok page");
-    if (!more || rows.size >= 500 || i === 10) {
-      const { idle, inFlight, queued } = data.turn;
-      return {
-        cursor,
-        more,
-        idle: idle && !inFlight && !queued,
-        entries: [...rows.values()].sort((a, b) =>
-          BigInt(a.seq) < BigInt(b.seq) ? -1 : 1,
-        ),
-      };
-    }
+    rows.push(...entries.map(decode));
+    beforeSeq = entries.at(-1)?.seq;
+    if (entries.length < limit || BigInt(beforeSeq!) <= BigInt(cursor)) break;
   }
+  const order = (key: "seq" | "updatedSeq") => (a: Entry, b: Entry) =>
+    BigInt(a[key]) < BigInt(b[key]) ? -1 : 1;
+  const changes = rows
+    .filter((e) => BigInt(e.updatedSeq) > BigInt(cursor))
+    .sort(order("updatedSeq"));
+  const batch = changes.slice(0, 500);
+  const status = statuses.parse(
+    await request(bot.key, signal, "ListGrokBotAgentStatuses", {
+      agentIds: [agent],
+    }),
+  );
+  return {
+    cursor: batch.at(-1)?.updatedSeq ?? cursor,
+    more: changes.length > batch.length,
+    idle: !status.statuses.some((s) => s.isRunning),
+    entries: batch.sort(order("seq")),
+  };
 }
 
 function user(entry: Entry) {
@@ -330,19 +410,22 @@ export function mirror(
       signal.throwIfAborted();
       const messageId = randomUUID();
       try {
-        const receipt = await request(
-          bot.key,
-          signal,
-          "/" + bot.chat.session + "/messages",
-          {
+        const receipt = z.object({ delivery: z.string() }).parse(
+          await request(bot.key, signal, "SendGrokBotUserMessage", {
+            agentId: await agentId(bot, signal),
             text,
+            sessionId: "",
             messageId,
-          },
+            attachmentPaths: [],
+            attachmentNames: [],
+            sentAtMs: String(Date.now()),
+            isFork: false,
+            source: 1,
+            initiator: 1,
+            sendSource: 1,
+          }),
         );
-        if (
-          receipt.messageId !== messageId ||
-          !["accepted_temporal", "duplicate"].includes(receipt.delivery)
-        )
+        if (!/_(ACCEPTED_\w+|DUPLICATE)$/.test(receipt.delivery))
           throw new Error();
       } catch {
         throw new UserError(
