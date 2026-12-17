@@ -1,0 +1,53 @@
+{
+  "name": "bb-plugin-rebryk-grok-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "author": "Yurii Rebryk",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rebryk/bb-plugins.git",
+    "directory": "rebryk-grok-bot"
+  },
+  "bugs": {
+    "url": "https://github.com/rebryk/bb-plugins/issues"
+  },
+  "homepage": "https://github.com/rebryk/bb-plugins/tree/main/rebryk-grok-bot#readme",
+  "engines": {
+    "bb": ">=0.52.0",
+    "bbPluginSdk": ">=0.6.255"
+  },
+  "bb": {
+    "name": "Grok Bot",
+    "description": "Choose your Grok Bot by name and sync its chat with one BB thread across devices. Share selected messages and memory summaries.",
+    "branding": {
+      "icon": "./assets/icon.svg",
+      "experimental_icons": {
+        "mark": "./assets/icon.svg"
+      }
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx",
+    "skills": []
+  },
+  "scripts": {
+    "build": "bb plugin build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --maxWorkers=2"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.7.0",
+    "vitest": "^4.1.11"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "4.6.7"
+  }
+}
