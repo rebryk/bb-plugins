@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { PluginThreadHeaderActionProps } from "@get-bb/plugin-sdk/app";
 import { Icon } from "../components/ui/icon";
 import { tap } from "../haptics/drawers";
-import { useColumn } from "./new-thread";
 
 // app.css shows a thread's message box while its pane has this mark.
 const COMPOSE = "data-phone-compose";
@@ -23,18 +21,24 @@ const POPUPS = '[role="menu"], [role="dialog"], [role="listbox"], [data-radix-po
 type Phase = "idle" | "starting" | "recording" | "sending";
 type Press = { id: number; x: number; y: number; timer: number; long: boolean };
 
+/** The thread in view: the focused pane's, where BB splits the screen. */
+function pane() {
+  const thread =
+    document.querySelector('[data-split-pane-id][data-focused="true"] [data-thread-window]') ??
+    document.querySelector("[data-thread-window]");
+  return thread?.parentElement ?? null;
+}
+
 /**
- * The bottom of the thread's column on a near-square touch screen: a tap
- * starts a voice message, another tap sends it, and a long press switches to
- * typing. It drives BB's own microphone in its pane's message box, which
- * app.css keeps hidden, recording bar included, unless typing or a draft
- * needs it: Start voice input, then the recording bar's Send voice input.
+ * The strip's main action on a thread: a tap starts a voice message, another
+ * tap sends it, and a long press switches to typing. It drives BB's own
+ * microphone in the thread's message box, which app.css keeps hidden,
+ * recording bar included, unless typing or a draft needs it: Start voice
+ * input, then the recording bar's Send voice input.
  */
-export function VoiceButton(_: PluginThreadHeaderActionProps) {
-  const column = useColumn();
+export function VoiceButton() {
   const [phase, setPhaseState] = useState<Phase>("idle");
   const current = useRef<Phase>("idle");
-  const ref = useRef<HTMLButtonElement>(null);
   const press = useRef<Press | null>(null);
   // A tap that came before BB's recording started sends it once it has; a
   // long press meanwhile drops it once BB lets it be cancelled.
@@ -46,19 +50,16 @@ export function VoiceButton(_: PluginThreadHeaderActionProps) {
     current.current = next;
     setPhaseState(next);
   };
-  // This thread's pane: the box that holds its header and its messages.
-  const pane = () => ref.current?.closest("header")?.parentElement ?? null;
   const form = () => pane()?.querySelector<HTMLFormElement>(FORM) ?? null;
   const control = (label: string) =>
     form()?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
 
   useEffect(() => {
-    if (!column) return;
-    const owner = pane();
     // Typing ends when the caret leaves an empty box for anything but BB's
     // menus and pickers, such as the messages.
     const left = () =>
       window.setTimeout(() => {
+        const owner = pane();
         const box = form();
         const to = document.activeElement;
         if (!owner?.hasAttribute(COMPOSE) || !box) return;
@@ -103,11 +104,9 @@ export function VoiceButton(_: PluginThreadHeaderActionProps) {
     return () => {
       document.removeEventListener("focusout", left);
       window.clearInterval(follow);
-      owner?.removeAttribute(COMPOSE);
+      for (const owner of document.querySelectorAll(`[${COMPOSE}]`)) owner.removeAttribute(COMPOSE);
     };
-  }, [column]);
-
-  if (!column) return null;
+  }, []);
 
   /**
    * Puts the caret in the box. BB keeps the box shut while it records, so
@@ -158,7 +157,6 @@ export function VoiceButton(_: PluginThreadHeaderActionProps) {
   const listening = phase === "starting" || phase === "recording";
   return (
     <button
-      ref={ref}
       type="button"
       aria-label={listening ? "Send voice message" : "Voice message"}
       title="Tap to talk, hold to type"
@@ -200,13 +198,8 @@ export function VoiceButton(_: PluginThreadHeaderActionProps) {
         if (event.detail === 0) tapped();
       }}
       onContextMenu={(event) => event.preventDefault()}
-      className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-[color:var(--subtle-foreground)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:size-9"
     >
-      <Icon
-        name={listening ? "ArrowUp" : "Mic"}
-        className="size-4 max-md:pointer-coarse:size-5"
-        aria-hidden
-      />
+      <Icon name={listening ? "ArrowUp" : "Mic"} aria-hidden />
     </button>
   );
 }

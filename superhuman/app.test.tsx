@@ -26,7 +26,7 @@ it("registers every feature under an id of its own", async () => {
   expect(registered).toEqual({
     contentScripts: ["hotkeys", "ui-polish", "ui-polish-inline-vis"],
     threadActions: ["snooze", "new-thread-menu"],
-    threadHeaderActions: ["snooze-moon", "archive", "new-thread", "thread-list", "voice"],
+    threadHeaderActions: ["snooze-moon", "archive", "new-thread"],
     appOverlays: [
       "hotkeys-bridge",
       "universal-search",

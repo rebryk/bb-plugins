@@ -1,0 +1,252 @@
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { tap } from "../haptics/drawers";
+import { useColumn } from "./new-thread";
+import { VoiceButton } from "./voice";
+
+/**
+ * What the strip shows for one surface: a stand-in for each of the
+ * surface's own buttons. A stand-in shows its button's icon and state, and
+ * taps the button, which app.css hides where it was.
+ */
+type Stand = { selector: string; label: string; html: string; pressed: boolean; menu: boolean };
+type Layer = { top?: Stand; capsule: Stand[]; bottom?: Stand; voice?: boolean };
+// The page underneath, a thread or the home page, and what can slide over it.
+type Layers = { base: Layer | null; list: Layer | null; panel: Layer | null };
+type Model = Layers & { key: string };
+
+const LIST = '[role="dialog"][data-side="left"]';
+const CHROME = '[data-testid="thread-secondary-panel-top-chrome"]';
+const HEADER = 'header > [data-testid="app-page-header-content-row"]';
+// A thread's header buttons that have no place in the strip.
+const LEFT_OUT = /^(Close pane|Scroll to top|Open folder in|Choose another app|New thread)/;
+const WIDE = "(width >= 48rem)";
+// The counts of running servers and shared ports, which a phone leaves out.
+const RUNNING = '[role="group"][aria-label="Running and shared"]';
+
+const css = (value: string) => value.replace(/["\\]/g, "\\$&");
+const labelled = (scope: string, label: string) => `${scope} button[aria-label="${css(label)}"]`;
+const present = (list: (Stand | null)[]) => list.filter((item): item is Stand => item !== null);
+
+/** A stand-in for the button the selector finds now, or null without it. */
+function stand(selector: string): Stand | null {
+  const source = document.querySelector<HTMLElement>(selector);
+  if (!source) return null;
+  // A badge beside the button, as on the navigation rail, comes along.
+  const box = source.parentElement?.matches("span.flex") ? source.parentElement : null;
+  const badges = box ? [...box.children].filter((el) => el !== source).map((el) => el.outerHTML).join("") : "";
+  return {
+    selector,
+    label: source.getAttribute("aria-label") ?? source.title ?? "",
+    html: source.innerHTML + badges,
+    pressed: source.getAttribute("aria-pressed") === "true" || source.getAttribute("aria-current") === "page",
+    menu: source.getAttribute("aria-haspopup") === "menu",
+  };
+}
+
+function readBase(): Layer | null {
+  const trigger = stand('button[data-sidebar="trigger"]') ?? undefined;
+  if (document.querySelector(`${HEADER} [data-thread-header-workflow-actions]`)) {
+    // The header's buttons in their order, the thread's menu last, as a More
+    // menu ends a toolbar.
+    const labels = [...document.querySelectorAll<HTMLElement>(`${HEADER} button[aria-label]`)]
+      .filter((button) => button.getClientRects().length > 0 && !button.closest(RUNNING))
+      .map((button) => button.getAttribute("aria-label")!)
+      .filter((label, i, all) => !LEFT_OUT.test(label) && all.indexOf(label) === i)
+      .sort((a, b) => Number(a === "Thread actions") - Number(b === "Thread actions"));
+    return { top: trigger, capsule: present(labels.map((label) => stand(labelled(HEADER, label)))), voice: true };
+  }
+  if (document.querySelector('[data-testid="root-compose-compact-home"]'))
+    return { top: trigger, capsule: present([stand('[data-pane-content] > div.fixed > button[aria-label*="right panel"]')]) };
+  // Any other page still opens the thread list from the strip.
+  return trigger ? { top: trigger, capsule: [] } : null;
+}
+
+function readList(): Layer | null {
+  if (!document.querySelector(LIST)) return null;
+  // The rail stacks up from Home, as Mobile Layout turns it on a phone.
+  const rail = [...document.querySelectorAll(`${LIST} [data-testid="app-nav-rail"] button[aria-label]`)]
+    .map((button) => labelled(`${LIST} [data-testid="app-nav-rail"]`, button.getAttribute("aria-label")!))
+    .reverse();
+  return {
+    top: stand(`${LIST} button[aria-label^="Settings"]`) ?? undefined,
+    capsule: present(rail.map(stand)),
+    bottom: stand(`${LIST} [data-testid="app-sidebar-top-reserve-row"] button[aria-label^="New thread"]`) ?? undefined,
+  };
+}
+
+function readPanel(): Layer | null {
+  if (!document.querySelector(`[data-testid="secondary-panel-shelf"] ${CHROME}`)) return null;
+  return {
+    top: stand(`${CHROME} button[aria-label^="Hide right panel"]`) ?? undefined,
+    capsule: present([
+      stand(`${CHROME} button[aria-label="Previous tab"]`),
+      stand(`${CHROME} [data-tab-pill][class~="bg-state-active"] > button:not([data-tab-pill-close])`),
+      stand(`${CHROME} button[aria-label="Next tab"]`),
+    ]),
+    bottom: stand(`${CHROME} button[aria-label^="Open new tab"]`) ?? undefined,
+  };
+}
+
+function read(): Model {
+  const layers = { base: readBase(), list: readList(), panel: readPanel() };
+  const flat = (layer: Layer | null) =>
+    layer && [layer.voice, ...[layer.top, ...layer.capsule, layer.bottom].map((s) => s && [s.label, s.pressed, s.html])];
+  return { ...layers, key: JSON.stringify([location.pathname, ...Object.values(layers).map(flat)]) };
+}
+
+/** Taps the button a stand-in stands for. */
+function press(item: Stand, from: HTMLElement) {
+  const source = document.querySelector<HTMLElement>(item.selector);
+  if (!source) return;
+  tap(window);
+  // On a phone BB opens a menu as a sheet on a tap. Wider, it drops the menu
+  // from its button on a press, so the hidden button first moves under the
+  // stand-in.
+  if (!item.menu || !window.matchMedia(WIDE).matches) return source.click();
+  const to = from.getBoundingClientRect();
+  const place = (top: number, left: number) => {
+    for (const [name, value] of Object.entries({ top, left, width: to.width, height: to.height }))
+      source.style.setProperty(name, `${value}px`, "important");
+  };
+  source.style.setProperty("position", "fixed", "important");
+  place(to.top, to.left);
+  // BB's size containers hold fixed boxes too; whatever holds this one, it lands on the stand-in.
+  const at = source.getBoundingClientRect();
+  place(2 * to.top - at.top, 2 * to.left - at.left);
+  source.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse", isPrimary: true }),
+  );
+}
+
+function Button({ item }: { item: Stand }) {
+  return (
+    <button
+      type="button"
+      aria-label={item.label}
+      title={item.label}
+      aria-pressed={item.pressed || undefined}
+      onClick={(event) => press(item, event.currentTarget)}
+      dangerouslySetInnerHTML={{ __html: item.html }}
+    />
+  );
+}
+
+/** Follows the page and rebuilds the strip's model when what it shows changes. */
+function useModel(on: boolean) {
+  const [model, setModel] = useState<Model | null>(null);
+  const key = useRef("");
+  useEffect(() => {
+    if (!on) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const next = read();
+      if (next.key === key.current) return;
+      key.current = next.key;
+      setModel(next);
+    };
+    // A streaming reply changes the messages every frame and nothing the
+    // strip shows lives there, nor in the strip itself.
+    const observer = new MutationObserver((records) => {
+      if (frame) return;
+      const messages = document.querySelector("[data-thread-window] [data-page-scroll-viewport]");
+      const strip = document.querySelector("[data-phone-strip]");
+      if (records.every((r) => messages?.contains(r.target) || strip?.contains(r.target))) return;
+      frame = requestAnimationFrame(update);
+    });
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-state", "aria-pressed", "aria-current", "aria-label", "class"],
+    });
+    update();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      key.current = "";
+    };
+  }, [on]);
+  return on ? model : null;
+}
+
+/**
+ * Follows the page as it slides, under a finger or on its own, and hands the
+ * strip how far the thread list or the right panel has come over it: the
+ * page's offset against how far BB slides it for each, the list's width,
+ * min(86vw, 360px), or the whole page for the panel.
+ */
+function useSlide(strip: RefObject<HTMLDivElement | null>, on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    let frame = 0;
+    let last = "";
+    const follow = () => {
+      frame = requestAnimationFrame(follow);
+      const el = strip.current;
+      const main = document.querySelector<HTMLElement>('main[data-sidebar="inset"]');
+      if (!el || !main) return;
+      // Where the page stands now, mid-slide too, in pixels.
+      const offset = main.getBoundingClientRect().left;
+      const over = offset > 0.5 ? "list" : offset < -0.5 ? "panel" : "";
+      const width = over === "list" ? Math.min(innerWidth * 0.86, 360) : main.offsetWidth;
+      const p = over ? Math.min(1, Math.abs(offset) / width).toFixed(3) : "0";
+      if (`${over} ${p}` === last) return;
+      last = `${over} ${p}`;
+      el.style.setProperty("--phone-layout-p", p);
+      el.dataset.over = over;
+      el.dataset.front = Number(p) >= 0.5 ? "over" : "base";
+    };
+    follow();
+    return () => cancelAnimationFrame(frame);
+  }, [on]);
+}
+
+/** One slot of the strip, holding the page's buttons and those of each surface that can slide over it. */
+function Slot({ kind, layers }: { kind: "top" | "capsule" | "bottom"; layers: Layers }) {
+  const count = (layer: Layer | null) =>
+    !layer ? 0 : kind === "capsule" ? layer.capsule.length : kind === "top" ? +!!layer.top : +!!(layer.bottom || layer.voice);
+  const style = { "--na": count(layers.base), "--nl": count(layers.list), "--np": count(layers.panel) } as CSSProperties;
+  return (
+    <div data-strip-slot={kind} style={style}>
+      {(Object.entries(layers) as [keyof Layers, Layer | null][]).map(([name, layer]) => (
+        <div key={name} data-layer={name}>
+          {layer &&
+            (kind === "top" ? (
+              layer.top && <Button item={layer.top} />
+            ) : kind === "capsule" ? (
+              layer.capsule.map((item) => <Button key={item.label} item={item} />)
+            ) : layer.voice ? (
+              <VoiceButton key={location.pathname} />
+            ) : (
+              layer.bottom && <Button item={layer.bottom} />
+            ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * One strip at the screen's right edge, on the status bar's center line,
+ * that stays put while the thread list or the right panel slides over the
+ * page: a navigation circle on top, a capsule of the surface's buttons, and
+ * its main action at the bottom. As the list or the panel comes over, under
+ * a finger or on its own, the page's buttons fade into its, and the capsule
+ * grows or shrinks to them, as far as the slide has gone.
+ */
+export function Strip() {
+  const on = useColumn();
+  const model = useModel(on);
+  const ref = useRef<HTMLDivElement>(null);
+  useSlide(ref, on && !!model);
+  if (!model) return null;
+  const { base, list, panel } = model;
+  return (
+    <div ref={ref} data-phone-strip="" data-front="base">
+      {(["top", "capsule", "bottom"] as const).map((kind) => (
+        <Slot key={kind} kind={kind} layers={{ base, list, panel }} />
+      ))}
+    </div>
+  );
+}

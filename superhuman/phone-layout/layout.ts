@@ -5,6 +5,11 @@ export const PHONE = "(width < 48rem) and (pointer: coarse)";
 // the phone don't change; an ordinary phone's are about 0.46.
 export const COLUMN = "data-phone-column";
 const NEAR_SQUARE = 0.6;
+// An open foldable on its side is wider than BB's phone layout, which ends at
+// 48rem. Up to this wide, a near-square screen keeps the phone layout: the
+// page lays out 767px wide and the screen scales it up, a little larger.
+const PHONE_WIDTH = 767;
+const FIT_UP_TO = 1024;
 // What takes the keyboard: BB's message box, a terminal, a search field.
 const TYPING =
   'input, textarea, [contenteditable]:not([contenteditable="false"])';
@@ -23,14 +28,28 @@ export function startPhoneLayout(doc: Document): () => void {
   const root = doc.documentElement;
   const phone = win.matchMedia(PHONE);
   const touch = win.matchMedia("(pointer: coarse)");
+  const landscape = win.matchMedia("(orientation: landscape)");
+  const meta = doc.querySelector<HTMLMetaElement>('meta[name="viewport"]');
   const sync = () => {
     const { width, height } = win.screen;
-    const square = Math.min(width, height) / Math.max(width, height) >= NEAR_SQUARE;
+    const [short, long] = [Math.min(width, height), Math.max(width, height)];
+    const square = touch.matches && short / long >= NEAR_SQUARE;
+    const across = landscape.matches ? long : short;
+    const fit = square && across >= 768 && across <= FIT_UP_TO;
+    const scale = fit ? (across / PHONE_WIDTH).toFixed(4) : "1.0";
+    if (meta) {
+      // Only these change, so the zoom lock's other limits stay.
+      let content = meta.content.replace(/(^|,\s*)width=[^,]+/, `$1width=${fit ? PHONE_WIDTH : "device-width"}`);
+      for (const key of ["initial-scale", "maximum-scale"])
+        content = content.replace(new RegExp(`${key}=[^,]+`), `${key}=${scale}`);
+      if (content !== meta.content) meta.content = content;
+    }
     root.toggleAttribute("data-phone-layout", phone.matches);
-    root.toggleAttribute(COLUMN, touch.matches && square);
+    root.toggleAttribute(COLUMN, square);
   };
   phone.addEventListener("change", sync);
   touch.addEventListener("change", sync);
+  landscape.addEventListener("change", sync);
   // Unfolding a foldable moves the page to another screen.
   win.addEventListener("resize", sync);
   sync();
@@ -38,7 +57,12 @@ export function startPhoneLayout(doc: Document): () => void {
   return () => {
     phone.removeEventListener("change", sync);
     touch.removeEventListener("change", sync);
+    landscape.removeEventListener("change", sync);
     win.removeEventListener("resize", sync);
+    if (meta)
+      meta.content = meta.content
+        .replace(/(^|,\s*)width=[^,]+/, "$1width=device-width")
+        .replace(/initial-scale=[^,]+/, "initial-scale=1.0");
     stopKeyboard();
     root.removeAttribute("data-phone-layout");
     root.removeAttribute(COLUMN);

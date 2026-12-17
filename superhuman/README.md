@@ -59,17 +59,18 @@ terminal hides the keyboard. The home page gets a card too, below the message
 box, for the right panel's button and what plugins put below the box.
 
 On a near-square touch screen, such as a foldable's in any pose or a
-tablet's, Mobile Layout puts each screen's buttons in one column at the right,
-in glass circles and capsules on the status bar's center line. A thread's
-column has the thread list's button at the top, a capsule with the thread's
-buttons and its menu, and a microphone at the bottom: a tap starts a voice
-message, another tap sends it, and a long press opens the message box for
-typing. New thread moves to the thread's menu. On a phone's layout the
-thread list, the right panel, and the home page keep the same column for their
-own buttons, and the thread list leaves out the plan limits. Where BB lays the
-page out for a desktop, as on an open foldable on its side, the thread's
-column stands at the thread's right edge, beside the right panel when it is
-open, and the thread list and the right panel keep BB's own look.
+tablet's, Mobile Layout puts the buttons of whatever is in front, a thread,
+the thread list, the right panel, or the home page, in one strip at the right:
+glass circles and a capsule on the status bar's center line. The strip stays
+put while the list or the panel slides over the page; its buttons fade into
+the new ones and its capsule grows or shrinks as far as the slide has gone. A
+thread's strip has the thread list's button, the thread's buttons with its
+menu last, and a microphone: a tap starts a voice message, another tap sends
+it, and a long press opens the message box for typing. New thread moves to
+the thread's menu. The thread list floats as a pane beside what still shows
+of the thread, and an open foldable on its side keeps the phone layout, a
+little larger. On a phone the counts of running servers and shared ports
+below the home page's message box are left out.
 
 Dismiss Cards keeps a card hidden through a new count or running time, and
 only in the browser where you hid it. The background card comes back when

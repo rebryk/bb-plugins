@@ -9,9 +9,8 @@ import { lockZoom } from "../zoom-lock/lock";
 import { startKeyboardSwipe } from "./keyboard";
 import { startPhoneLayout } from "./layout";
 import { NewThreadButton, useNewThreadMenuData } from "./new-thread";
-import { ThreadListButton } from "./thread-list";
-import { VoiceButton } from "./voice";
 import { startPanelSlide } from "./slide";
+import { Strip } from "./strip";
 import { startPanelSwipe } from "./swipe";
 import "./app.css";
 import "./slide.css";
@@ -32,7 +31,7 @@ function PhoneLayout() {
     ];
     return () => stops.forEach((stop) => stop());
   }, [enabled]);
-  return null;
+  return enabled ? <Strip /> : null;
 }
 
 export default function registerPhoneLayout(app: PluginAppBuilder) {
@@ -43,16 +42,6 @@ export default function registerPhoneLayout(app: PluginAppBuilder) {
     id: "new-thread",
     title: "New thread",
     component: NewThreadButton,
-  });
-  app.slots.experimental_threadHeaderAction({
-    id: "thread-list",
-    title: "Thread list",
-    component: ThreadListButton,
-  });
-  app.slots.experimental_threadHeaderAction({
-    id: "voice",
-    title: "Voice input",
-    component: VoiceButton,
   });
   app.slots.experimental_threadAction({
     id: "new-thread-menu",

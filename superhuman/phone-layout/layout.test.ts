@@ -139,7 +139,7 @@ it("marks the page while a field has the keyboard open, as on Android", () => {
   const view = Object.assign(new EventTarget(), { height: 800 });
   vi.stubGlobal("visualViewport", view);
   window.matchMedia = vi.fn((query: string) =>
-    query.includes("orientation") ? { matches: false } : phone,
+    query.includes("orientation") ? Object.assign(new EventTarget(), { matches: false }) : phone,
   ) as unknown as typeof window.matchMedia;
   const open = () => document.documentElement.hasAttribute("data-phone-keyboard");
   const stop = startPhoneLayout(document);

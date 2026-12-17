@@ -1,6 +1,8 @@
 const PHONE = "(width < 48rem) and (pointer: coarse)";
 const PREVIEW = '[role="dialog"]:has([aria-label="Close image preview"])';
-const LIMITS = "maximum-scale=1, user-scalable=no";
+// The page's own scale, as Mobile Layout sets it for a wide foldable, is the limit.
+const limits = (content: string) =>
+  `maximum-scale=${/initial-scale=([\d.]+)/.exec(content)?.[1] ?? "1"}, user-scalable=no`;
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 
 function point(touches: TouchList) {
@@ -16,7 +18,7 @@ function point(touches: TouchList) {
 function startLock(doc: Document) {
   const meta = doc.querySelector<HTMLMetaElement>('meta[name="viewport"]');
   const original = meta?.content ?? "";
-  const locked = original ? `${original}, ${LIMITS}` : LIMITS;
+  const locked = original ? `${original}, ${limits(original)}` : limits(original);
   if (meta) meta.content = locked;
   const roots = [doc.documentElement, doc.body];
   const actions = roots.map((root) => root.style.touchAction);

@@ -6,16 +6,17 @@ gets a new version. Each version is tagged `superhuman/v<version>`.
 ## 0.1.35 (2026-12-17)
 
 - On a near-square touch screen, such as an iPhone Duo's in any pose or a
-  tablet's, Mobile Layout puts each screen's buttons in one glass column at the
-  right, on the status bar's center line. A thread's column has the thread
-  list's button, a capsule with the thread's buttons and its menu, and a
-  microphone: a tap starts a voice message, another tap sends it, and a long
-  press opens the message box for typing. New thread moves to the thread's
-  menu. On a phone's layout the thread list, the right panel, and the home
-  page use the same column for their buttons, and the thread list leaves out
-  the plan limits. Where BB lays the page out for a desktop, as on an open
-  foldable on its side, the thread's column stands at the thread's right
-  edge, and the thread list and the right panel keep BB's own look.
+  tablet's, Mobile Layout puts the buttons of whatever is in front in one
+  strip at the right, glass circles and a capsule on the status bar's center
+  line. The strip stays put while the thread list or the right panel slides
+  over the page, and its buttons change as far as the slide has gone. A
+  thread's strip ends with a microphone: a tap starts a voice message,
+  another tap sends it, and a long press opens the message box for typing.
+  New thread moves to the thread's menu.
+- The thread list floats as a pane beside what still shows of the thread, and
+  an open foldable on its side keeps the phone layout, a little larger.
+- On a phone the counts of running servers and shared ports below the home
+  page's message box are left out.
 
 ## 0.1.34 (2026-12-11)
 
