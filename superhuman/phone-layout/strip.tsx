@@ -48,7 +48,8 @@ function readBase(): Layer | null {
   const trigger = stand('button[data-sidebar="trigger"]') ?? undefined;
   // Where BB splits the screen, the focused thread's header.
   const pane = document.querySelector<HTMLElement>('[data-split-pane-id][data-focused="true"]')?.dataset.splitPaneId;
-  const header = pane ? `[data-split-pane-id="${css(pane)}"] ${HEADER}` : HEADER;
+  const scope = pane ? `[data-split-pane-id="${css(pane)}"] ` : "";
+  const header = scope + HEADER;
   if (document.querySelector(`${header} [data-thread-header-workflow-actions]`)) {
     // The header's buttons in their order, the thread's menu last, as a More
     // menu ends a toolbar.
@@ -57,7 +58,11 @@ function readBase(): Layer | null {
       .map((button) => button.getAttribute("aria-label")!)
       .filter((label, i, all) => !LEFT_OUT.test(label) && all.indexOf(label) === i)
       .sort((a, b) => Number(a === "Thread actions") - Number(b === "Thread actions"));
-    return { top: trigger, capsule: present(labels.map((label) => stand(labelled(header, label)))), voice: true };
+    // While the agent works, its Stop run, from the message box, which hides.
+    const stop = stand(`${scope}[data-thread-window] form[data-promptbox] button[aria-label="Stop run"]`);
+    // Upside down, so the thread's menu tops the capsule and Stop run sits by the microphone.
+    const capsule = present([stop, ...labels.map((label) => stand(labelled(header, label)))]).reverse();
+    return { top: trigger, capsule, voice: true };
   }
   if (document.querySelector('[data-testid="root-compose-compact-home"]'))
     return {
@@ -86,11 +91,8 @@ function readPanel(): Layer | null {
   if (!document.querySelector(`[data-testid="secondary-panel-shelf"] ${CHROME}`)) return null;
   return {
     top: stand(`${CHROME} button[aria-label^="Hide right panel"]`) ?? undefined,
-    capsule: present([
-      stand(`${CHROME} button[aria-label="Previous tab"]`),
-      stand(`${CHROME} [data-tab-pill][class~="bg-state-active"] > button:not([data-tab-pill-close])`),
-      stand(`${CHROME} button[aria-label="Next tab"]`),
-    ]),
+    // The tabs stay BB's row, which app.css makes a bar at the panel's foot.
+    capsule: [],
     bottom: stand(`${CHROME} button[aria-label^="Open new tab"]`) ?? undefined,
   };
 }
@@ -156,12 +158,15 @@ function useModel(on: boolean) {
       setModel(next);
     };
     // A streaming reply changes the messages every frame and nothing the
-    // strip shows lives there, nor in the strip itself.
+    // strip shows lives there but the message box's Stop run, nor in the
+    // strip itself.
     const observer = new MutationObserver((records) => {
       if (frame) return;
       const messages = document.querySelector("[data-thread-window] [data-page-scroll-viewport]");
+      const composer = messages?.querySelector("[data-app-composer]");
       const strip = document.querySelector("[data-phone-strip]");
-      if (records.every((r) => messages?.contains(r.target) || strip?.contains(r.target))) return;
+      const quiet = (node: Node) => (messages?.contains(node) && !composer?.contains(node)) || strip?.contains(node);
+      if (records.every((r) => quiet(r.target))) return;
       frame = requestAnimationFrame(update);
     });
     observer.observe(document.body, {

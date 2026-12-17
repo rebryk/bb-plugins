@@ -1,8 +1,8 @@
 export const PHONE = "(width < 48rem) and (pointer: coarse)";
 // The page's mark for a touch screen near square, such as a foldable's in every
 // pose or a tablet's: app.css gives each surface's buttons a column at the
-// right there. The screen's own sides decide, which the keyboard and turning
-// the phone don't change; an ordinary phone's are about 0.46.
+// right there. The window's own sides decide, which neither the keyboard nor
+// the page's scale changes; an ordinary phone's are about 0.46.
 export const COLUMN = "data-phone-column";
 const NEAR_SQUARE = 0.6;
 // An open foldable on its side is wider than BB's phone layout, which ends at
@@ -28,15 +28,16 @@ export function startPhoneLayout(doc: Document): () => void {
   const root = doc.documentElement;
   const phone = win.matchMedia(PHONE);
   const touch = win.matchMedia("(pointer: coarse)");
-  const landscape = win.matchMedia("(orientation: landscape)");
   const meta = doc.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  const view = win.visualViewport;
   const sync = () => {
-    const { width, height } = win.screen;
-    const [short, long] = [Math.min(width, height), Math.max(width, height)];
-    const square = touch.matches && short / long >= NEAR_SQUARE;
-    // The device's own turn, which a keyboard can't fake as a viewport's can.
-    const turned = win.screen.orientation?.type.startsWith("landscape") ?? landscape.matches;
-    const across = turned ? long : short;
+    // The window's sides, not the screen's: an open iPhone Duo reports its
+    // outer screen's. iOS updates them late as the phone turns, which leaves
+    // their ratio as it is; the width across now is the visible width at the
+    // page's scale.
+    const [width, height] = win.outerWidth ? [win.outerWidth, win.outerHeight] : [win.screen.width, win.screen.height];
+    const square = touch.matches && Math.min(width, height) / Math.max(width, height) >= NEAR_SQUARE;
+    const across = view ? view.width * view.scale : width;
     const fit = square && across >= 768 && across <= FIT_UP_TO;
     const scale = fit ? (across / PHONE_WIDTH).toFixed(4) : "1.0";
     if (meta) {
@@ -53,16 +54,16 @@ export function startPhoneLayout(doc: Document): () => void {
   };
   phone.addEventListener("change", sync);
   touch.addEventListener("change", sync);
-  landscape.addEventListener("change", sync);
-  // Unfolding a foldable moves the page to another screen.
+  // Turning the phone, or unfolding a foldable, resizes the window.
   win.addEventListener("resize", sync);
+  view?.addEventListener("resize", sync);
   sync();
   const stopKeyboard = startKeyboardMark(doc, win);
   return () => {
     phone.removeEventListener("change", sync);
     touch.removeEventListener("change", sync);
-    landscape.removeEventListener("change", sync);
     win.removeEventListener("resize", sync);
+    view?.removeEventListener("resize", sync);
     root.style.removeProperty("--phone-layout-zoom");
     if (meta)
       meta.content = meta.content

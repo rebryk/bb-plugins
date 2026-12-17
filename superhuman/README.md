@@ -20,7 +20,7 @@ Superhuman-style speed for BB:
 - **Mobile Layout.** Bottom bars, edge swipes, and haptics on phones, with a
   fixed interface scale and pinch-to-zoom images. Thread titles stay hidden.
   On a near-square screen, such as a foldable's, one glass column of buttons
-  at the right, with a microphone: tap to talk, hold to type.
+  at the right, with a microphone: tap to talk, hold to switch to typing.
 - **Hide Title Bar.** In the macOS desktop app, no top row with back, forward,
   and the sidebar button; their shortcuts still work.
 - **UI Polish.** Icons in one tone and a thread bar without the external editor
@@ -63,15 +63,19 @@ tablet's, Mobile Layout puts the buttons of whatever is in front, a thread,
 the thread list, the right panel, or the home page, in one strip at the right:
 glass circles and a capsule on the status bar's center line. The strip stays
 put while the list or the panel slides over the page; its buttons fade into
-the new ones and its capsule grows or shrinks as far as the slide has gone. A
-thread's strip has the thread list's button, the thread's buttons with its
-menu last, and a microphone: a tap starts a voice message, another tap sends
-it, and a long press opens the message box for typing. The home page's strip
-ends with the same microphone, for a new thread. New thread moves to the
-thread's menu. The thread list's footer, with the plan limits, floats at its
-bottom as a glass bar, and an open foldable on its side keeps the phone
-layout, a little larger. On a phone the counts of running servers and shared
-ports below the home page's message box are left out.
+the new ones and its capsule grows or shrinks as far as the slide has gone.
+Pages take the whole screen, top included. A thread's strip has the thread
+list's button, the thread's menu, its other buttons, Stop run while the agent
+works, and a microphone. The message box stays hidden: a tap on the
+microphone starts a voice message and another tap sends it. A long press
+switches to typing, which shows the box and makes the circle send it, and
+another long press switches back. The home page's strip ends with the same
+microphone, for a new thread. New thread moves to the thread's menu. The
+right panel's tabs stay a row, a glass bar at its foot, and the strip holds
+Hide right panel and New tab. The thread list's footer, with the plan limits,
+floats at its bottom as a glass bar, and an open foldable on its side keeps
+the phone layout, a little larger. On a phone the counts of running servers
+and shared ports below the home page's message box are left out.
 
 Dismiss Cards keeps a card hidden through a new count or running time, and
 only in the browser where you hid it. The background card comes back when

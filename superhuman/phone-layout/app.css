@@ -592,7 +592,8 @@ html[data-phone-column] {
     position: fixed;
     z-index: 49;
     right: var(--phone-layout-circle-edge);
-    bottom: var(--phone-layout-card-bottom);
+    /* Read here, so it rises with BB's room for an iPhone's keyboard, which BB sets on <body>. */
+    bottom: max(var(--phone-layout-card-inset), var(--bb-safe-area-bottom, env(safe-area-inset-bottom, 0px)));
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -751,11 +752,6 @@ html[data-phone-column] {
       top: 6px !important;
       right: 6px !important;
     }
-
-    /* The right panel's previous and next tab point up and down. */
-    &:is([aria-label="Previous tab"], [aria-label="Next tab"]) svg {
-      rotate: 90deg;
-    }
   }
 
   /* A circle's button fills it and shows its icon alone; the label stays for screen readers. */
@@ -782,16 +778,12 @@ html[data-phone-column] {
   /* ---------- The pages leave the strip ---------- */
 
   /*
-   * A thread and the home page, and the right panel beside a thread, end
-   * where the strip starts. The status bar's items stand over the strip, so
-   * the pages take the screen's top too. On a phone Mobile Layout gives BB's
-   * room for the home indicator to its bottom card; here the page takes it
-   * back, so the message box keeps BB's distance from the bottom.
+   * Every page ends where the strip starts, and takes the screen's top: the
+   * status bar's items stand over the strip's side. On a phone Mobile Layout
+   * gives BB's room for the home indicator to its bottom card; here the page
+   * takes it back, so the message box keeps BB's distance from the bottom.
    */
-  [data-testid="app-layout-content-shell"]:has(
-      [data-thread-header-workflow-actions],
-      [data-testid="root-compose-compact-home"]
-    ) {
+  [data-testid="app-layout-content-shell"] {
     padding-top: 0;
     padding-right: var(--phone-layout-strip);
     padding-bottom: var(--bb-content-bottom-inset, 0px);
@@ -816,22 +808,19 @@ html[data-phone-column] {
   }
 
   /*
-   * The message box, a thread's or the home page's, waits for a long press on
-   * the strip's microphone, which marks the box's page, and stays while it
-   * holds a draft or an attachment. Voice messages record and send without
-   * it, recording bar and all. Everything around it stays, such as an
-   * agent's question or a new thread's project, and BB's own microphone
-   * goes: the strip's has its place.
+   * The message box, a thread's or the home page's, shows only in typing
+   * mode, which a long press on the strip's microphone turns on and off and
+   * which marks the box's page; a draft waits in it meanwhile. Voice messages
+   * record and send without it, recording bar and all. Everything around it
+   * stays, such as an agent's question or a new thread's project. BB's own
+   * microphone, Send and Stop run go: the strip has them.
    */
   :is([data-thread-window], [data-testid="root-compose-compact-home"]) form[data-promptbox][data-promptbox-voice-active],
-  :not([data-phone-compose])
-    > [data-thread-window]
-    form[data-promptbox]:not(:has(.ProseMirror > :not(p.is-editor-empty), [data-promptbox-attachments])),
-  [data-testid="root-compose-compact-home"]:not([data-phone-compose])
-    form[data-promptbox]:not(:has(.ProseMirror > :not(p.is-editor-empty), [data-promptbox-attachments])),
+  :not([data-phone-compose]) > [data-thread-window] form[data-promptbox],
+  [data-testid="root-compose-compact-home"]:not([data-phone-compose]) form[data-promptbox],
   :is([data-thread-window], [data-testid="root-compose-compact-home"])
     form[data-promptbox]
-    button[aria-label="Start voice input"] {
+    :is(button[aria-label="Start voice input"], [data-promptbox-submit-group]) {
     display: none;
   }
 
@@ -856,6 +845,19 @@ html[data-phone-column] {
 
       [data-sidebar="sidebar"] > div {
         grid-template-columns: minmax(0, 1fr);
+      }
+
+      /*
+       * The list takes the screen's top too, starting just clear of its round
+       * corner: BB's top row, which the list started under, is at its foot on
+       * a phone.
+       */
+      [data-sidebar="sidebar"] {
+        padding-top: 0;
+      }
+
+      [data-sidebar="content"] {
+        padding-top: calc(var(--spacing, 0.25rem) * 5);
       }
 
       :is([data-testid="nav-rail-sidebar-body"], [data-testid="sidebar-footer-body"]) {
@@ -894,7 +896,11 @@ html[data-phone-column] {
       }
     }
 
-    /* The right panel's row of tabs and buttons is in the strip; its content leaves it. */
+    /*
+     * The right panel leaves the strip its side. Its tabs stay a row, a glass
+     * bar at its foot, level with the strip's lowest circle; Hide right panel
+     * and Open new tab are in the strip.
+     */
     [data-testid="secondary-panel-shelf"] {
       padding-top: 0;
 
@@ -902,8 +908,28 @@ html[data-phone-column] {
         padding-right: var(--phone-layout-strip);
       }
 
-      aside > :has(> [data-testid="thread-secondary-panel-top-chrome"]):is(*, .superhuman-pad.superhuman-pad) {
-        display: none;
+      aside > * > [data-testid="thread-secondary-panel-top-chrome"]:is(*, .superhuman-pad.superhuman-pad) {
+        --phone-layout-button-size: calc(var(--phone-layout-circle) - 2 * var(--phone-layout-capsule-padding));
+        height: var(--phone-layout-circle);
+        margin: var(--phone-layout-group-gap)
+          calc(var(--phone-layout-circle-edge) + var(--phone-layout-circle) + var(--phone-layout-group-gap) - var(--phone-layout-strip))
+          max(var(--phone-layout-card-inset), var(--bb-safe-area-bottom, env(safe-area-inset-bottom, 0px)))
+          var(--phone-layout-card-inset);
+        padding: 0 var(--phone-layout-capsule-padding);
+        border: 0;
+        border-radius: 999px;
+        background-color: var(--phone-layout-glass);
+        -webkit-backdrop-filter: var(--phone-layout-glass-blur);
+        backdrop-filter: var(--phone-layout-glass-blur);
+        box-shadow: var(--phone-layout-glass-shadow);
+
+        :is(button, [data-tab-pill]) {
+          border-radius: 999px;
+        }
+
+        :is(button[aria-label^="Hide right panel"], button[data-panel-new-tab]) {
+          display: none;
+        }
       }
     }
   }
@@ -916,9 +942,9 @@ html[data-phone-column] {
     }
   }
 
-  /* While the keyboard is up the strip gives its room to the page. */
+  /* While the keyboard is up only the strip's main action stays, above it, to send. */
   @container style(--phone-layout-keyboard: 1) {
-    [data-phone-strip] {
+    [data-phone-strip] [data-strip-slot]:not([data-strip-slot="bottom"]) {
       display: none;
     }
   }

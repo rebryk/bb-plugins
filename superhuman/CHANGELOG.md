@@ -9,13 +9,14 @@ gets a new version. Each version is tagged `superhuman/v<version>`.
   tablet's, Mobile Layout puts the buttons of whatever is in front in one
   strip at the right, glass circles and a capsule on the status bar's center
   line. The strip stays put while the thread list or the right panel slides
-  over the page, and its buttons change as far as the slide has gone. A
-  thread's strip and the home page's end with a microphone: a tap starts a
-  voice message, another tap sends it, and a long press opens the message box
-  for typing. New thread moves to the thread's menu.
-- The thread list's footer, with the plan limits, floats at its bottom as a
-  glass bar, and an open foldable on its side keeps the phone layout, a little
-  larger.
+  over the page, and its buttons change as far as the slide has gone. Pages
+  take the whole screen, top included. A thread's strip and the home page's
+  end with a microphone: a tap starts a voice message, another tap sends it,
+  and a long press switches to typing and back. Stop run joins the thread's
+  buttons, and New thread moves to the thread's menu.
+- The right panel's tabs and the thread list's footer, with the plan limits,
+  float at their foot as glass bars. An open foldable on its side keeps the
+  phone layout, a little larger.
 - On a phone the counts of running servers and shared ports below the home
   page's message box are left out.
 
