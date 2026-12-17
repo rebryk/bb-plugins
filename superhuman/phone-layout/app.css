@@ -819,16 +819,16 @@ html[data-phone-column] {
   /*
    * The message box, a thread's or the home page's, shows only in typing
    * mode, which a long press on the strip's microphone turns on and off and
-   * which marks the box's page, and while it holds files, each with its
-   * Remove button, to send with a voice message; a draft waits in it
-   * meanwhile. Voice messages record and
+   * which marks the box's page, and while it holds files, shown with a Remove
+   * button each or, in a compact box, as a count, to send with a voice
+   * message; a draft waits in it meanwhile. Voice messages record and
    * send without it, recording bar and all. Everything around it stays, such
    * as an agent's question or a new thread's project. BB's own microphone,
    * Send and Stop run go: the strip has them.
    */
   :is([data-thread-window], [data-testid="root-compose-compact-home"]) form[data-promptbox][data-promptbox-voice-active],
-  :not([data-phone-compose]) > [data-thread-window] form[data-promptbox]:not(:has(button[aria-label^="Remove "])),
-  [data-testid="root-compose-compact-home"]:not([data-phone-compose]) form[data-promptbox]:not(:has(button[aria-label^="Remove "])),
+  :not([data-phone-compose]) > [data-thread-window] form[data-promptbox]:not(:has(button[aria-label^="Remove "], [data-promptbox-attachments])),
+  [data-testid="root-compose-compact-home"]:not([data-phone-compose]) form[data-promptbox]:not(:has(button[aria-label^="Remove "], [data-promptbox-attachments])),
   :is([data-thread-window], [data-testid="root-compose-compact-home"])
     form[data-promptbox]
     :is(button[aria-label="Start voice input"], [data-promptbox-submit-group]) {
@@ -957,15 +957,15 @@ html[data-phone-column] {
       }
     }
 
-    /* Another page's bar, such as the path in Settings, is a glass bar at its foot too. */
-    header:has(> [data-testid="app-page-header-content-row"]):not(:has([data-thread-header-workflow-actions])):is(
-        *,
-        .superhuman-pad.superhuman-pad
-      ) {
+    /*
+     * Another page's bar, such as the path in Settings, is a glass bar at its
+     * foot too, above the room for the home indicator that the page keeps.
+     */
+    header:has(> [data-testid="app-page-header-content-row"]):not(:has([data-thread-header-workflow-actions])) {
       height: var(--phone-layout-circle);
       margin: 0
         calc(var(--phone-layout-circle-edge) + var(--phone-layout-circle) + var(--phone-layout-group-gap) - var(--phone-layout-strip))
-        max(var(--phone-layout-card-inset), var(--bb-safe-area-bottom, env(safe-area-inset-bottom, 0px)))
+        max(0px, calc(var(--phone-layout-card-inset) - var(--bb-content-bottom-inset, 0px)))
         var(--phone-layout-card-inset);
       padding: 0 calc(var(--spacing, 0.25rem) * 4);
       border: 0;

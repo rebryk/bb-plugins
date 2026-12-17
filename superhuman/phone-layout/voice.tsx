@@ -91,13 +91,11 @@ export function VoiceButton() {
     setPhaseState(next);
   };
   // Typing goes to the box in view; a voice message to the question's open
-  // field or else the box, and a recording's controls stay where it started.
+  // field, which holds its own controls beside it, or else the box. A
+  // recording's controls stay where it started.
   const box = () => pane()?.querySelector<HTMLFormElement>(FORM) ?? null;
-  const target = () => {
-    const question = pane()?.querySelector<HTMLElement>(QUESTION);
-    return question?.querySelector("textarea") ? question : box();
-  };
-  const form = () => (recordingIn.current?.isConnected ? recordingIn.current : null) ?? target();
+  const target = () => pane()?.querySelector(`${QUESTION} textarea`)?.parentElement ?? box();
+  const form = () => recordingIn.current ?? target();
   const control = (selector: string) => form()?.querySelector<HTMLButtonElement>(selector) ?? null;
 
   useEffect(() => {
@@ -106,8 +104,17 @@ export function VoiceButton() {
     // The mark follows the page in view, which BB may render anew.
     const follow = window.setInterval(() => {
       markPane();
+      // A field that closes, as when Other… is deselected, takes its recording along.
+      if (recordingIn.current && !recordingIn.current.isConnected) {
+        recordingIn.current = null;
+        sendOnStart.current = false;
+        dropOnStart.current = false;
+        setPhase("idle");
+        return;
+      }
+      // The box marks its recording; a field has Cancel only while it records.
       const at = form();
-      const active = !!at && (at.hasAttribute(VOICE_ACTIVE) || !!at.querySelector(CANCEL));
+      const active = at?.matches("form") ? at.hasAttribute(VOICE_ACTIVE) : !!at?.querySelector(CANCEL);
       const send = control(SEND);
       const phase = current.current;
       if (active && dropOnStart.current) {
@@ -206,7 +213,9 @@ export function VoiceButton() {
     } else if (phase === "starting") {
       sendOnStart.current = true;
     } else if (phase === "recording") {
-      control(SEND)?.click();
+      const send = control(SEND);
+      if (!send || send.disabled) return;
+      send.click();
       setPhase("sending");
     }
   };
