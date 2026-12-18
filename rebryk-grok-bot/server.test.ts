@@ -174,7 +174,7 @@ async function setup(
   const route = vi.fn();
   const onChange = vi.fn();
   const needsConfiguration = vi.fn();
-  let values = { bots, chats, toolsThread, accountKey };
+  let values = { bots, chats, toolsThread, accountKey, autoForward: false };
   const update = vi.fn(async (patch: Partial<typeof values>) => {
     const prev = values;
     values = { ...values, ...patch };
@@ -358,6 +358,7 @@ describe("Grok Bot", () => {
     expect(h.provider.experimental_placement).toBe("server");
     expect(h.define).toHaveBeenCalledWith({
       accountKey: expect.objectContaining({ secret: true }),
+      autoForward: expect.objectContaining({ type: "boolean", default: false }),
       bots: expect.objectContaining({ secret: true }),
       chats: expect.objectContaining({ secret: true }),
       toolsThread: expect.objectContaining({ type: "string" }),
@@ -585,6 +586,28 @@ describe("Grok Bot", () => {
     await h.start(prefix + "hello");
     expect(h.requestInteraction).toHaveBeenCalledTimes(2);
     expect(JSON.parse(h.post.mock.calls[0][1].body).message).toBe("hello");
+  });
+
+  it("auto-forwards only plain relays and respects turning the setting off", async () => {
+    const h = await setup();
+    const prefix = "[bb message from thread:thr_b]\n\n";
+    await h.update({ autoForward: true });
+    h.requestInteraction.mockResolvedValue(answer("cancel"));
+    await h.start(prefix + key);
+    expect(h.requestInteraction).not.toHaveBeenCalled();
+    await h.start(prefix + "use @thread:thr_b");
+    await h.start(prefix + "use @memory:mem_1");
+    expect(h.requestInteraction).toHaveBeenCalledTimes(2);
+    expect(h.post).not.toHaveBeenCalled();
+    await h.start("", {
+      input: [{ ...text(prefix), visibility: "agent-only" }, text("hello")],
+    });
+    expect(h.requestInteraction).toHaveBeenCalledTimes(2);
+    expect(h.body(0).message).toBe("hello");
+    await h.update({ autoForward: false });
+    await h.start(prefix + "again");
+    expect(h.requestInteraction).toHaveBeenCalledTimes(3);
+    expect(h.post).toHaveBeenCalledOnce();
   });
 
   it("holds early callbacks until Grok confirms the webhook with HTTP 200", async () => {
@@ -1120,6 +1143,28 @@ describe("Grok Bot setup", () => {
 });
 
 describe("Linked Grok Bot chats", () => {
+  it("forwards an agent turn without asking even when BB denies escalation", async () => {
+    const h = await withChat();
+    await h.update({ autoForward: true });
+    const options = {
+      model: h.model,
+      permissionMode: "accept-edits",
+      permissionEscalation: "deny",
+    } as Turn["options"];
+    const providerThreadId = h.model + ".session";
+    h.requestInteraction.mockResolvedValue(answer("cancel"));
+    await h.start("no sender", { providerThreadId, options });
+    expect(h.requestInteraction).toHaveBeenCalledOnce();
+    expect(h.post).not.toHaveBeenCalled();
+    h.post.mockResolvedValueOnce(transcript()).mockImplementationOnce(receipt);
+    await h.start("[bb message from thread:thr_b]\n\nhello", {
+      providerThreadId,
+      options,
+    });
+    expect(h.requestInteraction).toHaveBeenCalledOnce();
+    expect(h.body(1).text).toBe("hello");
+  });
+
   it("restricts initial import by author, project and session", async () => {
     const h = await withChat();
     expect(h.models.map((m) => m.displayName)).toEqual([
