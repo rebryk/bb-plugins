@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/ui/icon";
 import { tap } from "../haptics/drawers";
 
-// app.css shows a page's message box while the page has this mark.
+// app.css shows the message boxes while the page has this mark on <html>.
 const COMPOSE = "data-phone-compose";
+// Where the mark is kept between visits, for this browser only.
+const STORED = "superhuman:phone-compose";
 const FORM = "[data-app-composer] form[data-promptbox]";
 // BB marks its message box while it records or transcribes.
 const VOICE_ACTIVE = "data-promptbox-voice-active";
@@ -27,8 +29,14 @@ const START_MS = 15000;
 type Phase = "idle" | "starting" | "recording" | "sending";
 type Press = { id: number; x: number; y: number; timer: number; long: boolean };
 
-// Typing or voice, kept from page to page until a long press switches it.
-let typingMode = false;
+// Whether the box shows, kept until a long press switches it.
+let typingMode = (() => {
+  try {
+    return localStorage.getItem(STORED) === "1";
+  } catch {
+    return false;
+  }
+})();
 
 /**
  * What the microphone writes to: the thread in view, the focused pane's where
@@ -41,7 +49,7 @@ function pane() {
   return thread?.parentElement ?? document.querySelector<HTMLElement>('[data-testid="root-compose-compact-home"]');
 }
 
-/** Opens BB's file picker for the message box in view, which app.css shows while it holds files. */
+/** Opens BB's file picker for the message box in view. */
 export function AttachButton() {
   return (
     <button
@@ -57,19 +65,12 @@ export function AttachButton() {
   );
 }
 
-/** Marks the page in view while typing, and no other. */
-function markPane() {
-  const owner = typingMode ? pane() : null;
-  for (const el of document.querySelectorAll(`[${COMPOSE}]`)) if (el !== owner) el.removeAttribute(COMPOSE);
-  if (owner && !owner.hasAttribute(COMPOSE)) owner.setAttribute(COMPOSE, "");
-}
-
 /**
  * The strip's main action on a thread and on the home page: a tap starts a
  * voice message and another tap sends it, as a reply or a new thread, with
- * whatever the message box holds. A long press shows the box for typing, or
- * hides it again; the strip's Send sends what it holds without a voice
- * message. It drives BB's own microphone in the box, which app.css hides:
+ * whatever the message box holds. A long press shows the box, or hides it,
+ * until the next long press; the strip's Send sends what it holds without a
+ * voice message. It drives BB's own microphone in the box, which app.css hides:
  * Start voice input, then the recording bar's Send voice input.
  */
 export function VoiceButton() {
@@ -101,7 +102,6 @@ export function VoiceButton() {
     // the microphone's permission, and end anywhere: sent, failed, cancelled.
     // The mark follows the page in view, which BB may render anew.
     const follow = window.setInterval(() => {
-      markPane();
       // A field that closes, as when Other… is deselected, takes its recording along.
       if (recordingIn.current && !recordingIn.current.isConnected) {
         recordingIn.current = null;
@@ -133,19 +133,19 @@ export function VoiceButton() {
         setPhase("idle");
       }
     }, POLL_MS);
-    markPane();
     return () => {
       window.clearInterval(follow);
       window.clearTimeout(press.current?.timer);
       cancelAnimationFrame(focusFrame.current);
-      for (const owner of document.querySelectorAll(`[${COMPOSE}]`)) owner.removeAttribute(COMPOSE);
     };
   }, []);
 
-  /**
-   * Puts the caret in the box. BB keeps the box shut while it records, so
-   * after a recording the caret goes in as soon as BB opens it again.
-   */
+  useEffect(() => {
+    document.documentElement.toggleAttribute(COMPOSE, typing);
+    return () => document.documentElement.removeAttribute(COMPOSE);
+  }, [typing]);
+
+  /** Puts the caret in the box, as soon as BB shows it. */
   function focusBox(frames = 30) {
     const editor = box()?.querySelector<HTMLElement>('[contenteditable="true"]');
     if (editor) editor.focus();
@@ -155,7 +155,13 @@ export function VoiceButton() {
   const setTyping = (on: boolean) => {
     typingMode = on;
     setTypingState(on);
-    markPane();
+    // The mark goes on now, within the touch, so the caret can go in.
+    document.documentElement.toggleAttribute(COMPOSE, on);
+    try {
+      localStorage.setItem(STORED, on ? "1" : "0");
+    } catch {
+      // A private window keeps the mode for this visit only.
+    }
   };
 
   /**

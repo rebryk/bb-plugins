@@ -69,16 +69,16 @@ thread's menu, its other buttons, Stop run while the agent works, Attach files,
 and a microphone. The message box stays hidden: a tap on the microphone starts a
 voice message and another tap sends it. While an agent's question has its Other…
 field open, the words go into that field instead. A long press shows the box for
-typing, and another hides it again. Files you attach show in the box and go with
-the next voice message. While the box holds something, Send stands above the
-microphone and sends it without one. The home page's strip ends with the same
-buttons, for a new thread. New thread moves to the thread's menu. The right
-panel's tabs stay a row, a glass bar at its foot, and the strip holds Hide right
-panel and New tab. The thread list's footer, with the plan limits, and another
-page's bar, such as the path in Settings, float at the bottom as glass bars, and
-an open foldable on its side keeps the phone layout, a little larger. On a phone
-the counts of running servers and shared ports below the home page's message box
-are left out.
+typing, and it stays until another long press hides it, after a reload too.
+Files you attach wait in the box, shown or not, and go with the next voice
+message. While the box holds something, Send stands above the microphone and
+sends it without one. The home page's strip ends with the same buttons, for a
+new thread. New thread moves to the thread's menu. The right panel's tabs stay a
+row, a glass bar at its foot, and the strip holds Hide right panel and New tab.
+The thread list's footer, with the plan limits, and another page's bar, such as
+the path in Settings, float at the bottom as glass bars, and an open foldable on
+its side keeps the phone layout, a little larger. On a phone the counts of
+running servers and shared ports below the home page's message box are left out.
 
 Dismiss Cards keeps a card hidden through a new count or running time, and
 only in the browser where you hid it. The background card comes back when

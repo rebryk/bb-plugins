@@ -826,19 +826,15 @@ html[data-phone-column] {
   }
 
   /*
-   * The message box, a thread's or the home page's, shows only in typing
-   * mode, which a long press on the strip's microphone turns on and off and
-   * which marks the box's page, and while it holds files, shown uploading,
-   * with a Remove button each or, in a compact box, as a count; they go with
-   * the next voice message, or with the strip's Send. A draft waits in the
-   * box meanwhile. Voice messages record and
-   * send without it, recording bar and all. Everything around it stays, such
-   * as an agent's question or a new thread's project. BB's own microphone,
-   * Send and Stop run go: the strip has them.
+   * The message box, a thread's or the home page's, shows only while a long
+   * press on the strip's microphone has turned it on, which marks <html>,
+   * and stays as it is until the next one. Hidden, it still holds a draft
+   * and files, which go with the next voice message or the strip's Send, and
+   * voice messages record without it. Everything around it stays, such as
+   * an agent's question or a new thread's project. BB's own microphone, Send
+   * and Stop run go: the strip has them.
    */
-  :is([data-thread-window], [data-testid="root-compose-compact-home"]) form[data-promptbox][data-promptbox-voice-active],
-  :not([data-phone-compose]) > [data-thread-window] form[data-promptbox]:not(:has(button[aria-label^="Remove "], [aria-label^="Uploading "], [data-promptbox-attachments])),
-  [data-testid="root-compose-compact-home"]:not([data-phone-compose]) form[data-promptbox]:not(:has(button[aria-label^="Remove "], [aria-label^="Uploading "], [data-promptbox-attachments])),
+  &:not([data-phone-compose]) :is([data-thread-window], [data-testid="root-compose-compact-home"]) form[data-promptbox],
   :is([data-thread-window], [data-testid="root-compose-compact-home"])
     form[data-promptbox]
     :is(:where(button)[aria-label="Start voice input"], [data-promptbox-submit-group]) {
