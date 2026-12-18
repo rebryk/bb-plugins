@@ -834,13 +834,13 @@ html[data-phone-column] {
    * files, which go with the next voice message or the strip's Send, and
    * voice messages record without it. Everything around it stays, such as
    * an agent's question, a new thread's project, or a sent or queued
-   * message being edited, whose form sits outside a thread's follow-up
-   * anchor. BB's own microphone, Send and Stop run go: the strip has them.
+   * message being edited, which BB renders as another, secondary box. BB's
+   * own microphone, Send and Stop run go: the strip has them.
    */
   &:not([data-phone-compose])
-    :is([data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
+    :is([data-app-composer-role="primary"] > [data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
     form[data-promptbox]:not(:has([data-promptbox-failed-voice-recordings])),
-  :is([data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
+  :is([data-app-composer-role="primary"] > [data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
     form[data-promptbox]
     :is(:where(button)[aria-label="Start voice input"], [data-promptbox-submit-group]) {
     display: none;
@@ -852,11 +852,11 @@ html[data-phone-column] {
    * level with the strip's foot while the box hides; the box keeps BB's gap
    * above it.
    */
-  [data-thread-window] [data-app-composer] > :not(:last-child) {
+  [data-thread-window] [data-app-composer-role="primary"] > :not(:last-child) {
     margin-block-end: 0;
   }
 
-  [data-follow-up-composer-anchor] form[data-promptbox] {
+  [data-app-composer-role="primary"] > [data-follow-up-composer-anchor] form[data-promptbox] {
     margin-top: calc(var(--spacing, 0.25rem) * 2);
   }
 
@@ -1008,7 +1008,7 @@ html[data-phone-column] {
   }
 
   &[data-phone-keyboard]
-    :is([data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
+    :is([data-app-composer-role="primary"] > [data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
     form[data-promptbox]
     [data-promptbox-submit-group]:has(button[aria-label="Stop run"]) {
     display: flex;

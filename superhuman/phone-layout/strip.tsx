@@ -19,9 +19,9 @@ const CHROME = '[data-testid="thread-secondary-panel-top-chrome"]';
 const HEADER = 'header > [data-testid="app-page-header-content-row"]';
 // A thread's header buttons that have no place in the strip.
 const LEFT_OUT = /^(Close pane|Scroll to top|Open folder in|Choose another app|New thread)/;
-// The page's message box: a thread's follow-up one, not a sent or queued
-// message's editor beside it, or the home page's.
-const THREAD_BOX = "[data-thread-window] [data-follow-up-composer-anchor] form[data-promptbox]";
+// The page's message box: a thread's own, not a sent or queued message's
+// editor, which BB renders as another, secondary one; or the home page's.
+const THREAD_BOX = '[data-thread-window] [data-app-composer-role="primary"] > [data-follow-up-composer-anchor] form[data-promptbox]';
 const HOME_BOX = '[data-testid="root-compose-compact-home"] form[data-promptbox]';
 // BB's Send in the box while it holds something to send, not while it
 // records, nor its Stop run or the microphone BB puts there when it's empty.
@@ -165,7 +165,7 @@ function useModel(on: boolean) {
     const observer = new MutationObserver((records) => {
       if (frame) return;
       const messages = document.querySelector("[data-thread-window] [data-page-scroll-viewport]");
-      const composer = messages?.querySelector("[data-app-composer]");
+      const composer = messages?.querySelector('[data-app-composer-role="primary"]');
       const strip = document.querySelector("[data-phone-strip]");
       // The message box counts, for its Send and Stop run, and so does
       // putting a new one in, but not the text typed in it.
