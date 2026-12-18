@@ -17,6 +17,11 @@ messages first. Files are removed when the coordinator thread is deleted.
 These paths belong to the BB server. Coordinators and workers need access to
 that machine's filesystem; files are not copied to remote execution hosts.
 
+Agents attach files to their replies with a `slack-files` fence, and the bot
+uploads them into the Slack thread: up to 10 files of 25 MB each, only from
+bb thread storage and the Slack thread's downloaded files on the BB server.
+This needs `files:write`.
+
 See the [agent guide](skills/slack-threads/SKILL.md) for commands and settings.
 
 ## Releases

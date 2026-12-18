@@ -10,9 +10,11 @@ import type { Logger, Message, Thread } from "chat";
 import { dirname, resolve } from "node:path";
 import { z } from "zod";
 import {
+  extractFiles,
   removeFiles,
   saveFiles,
   threadFilesDir,
+  uploadFiles,
   type SavedFile,
 } from "./files";
 import { answerFromText, describeInteraction } from "./interactions";
@@ -366,6 +368,12 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       resolve(dirname(bb.storage.database().name), "slack-files"),
       key,
     );
+
+  /** Every bb thread's storage, the only place replies attach files from. */
+  const threadStorage = resolve(
+    dirname(bb.storage.database().name),
+    "../../thread-storage",
+  );
 
   /** Each message as the agent reads it, with the files saved for it. */
   const describeWith =
@@ -1180,10 +1188,11 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       bb.log.warn(`Slack is not connected; dropped a reply for ${bbThreadId}`);
       return;
     }
-    const reply =
-      agentReply && text
-        ? extractBlocks(text)
-        : { text: text ?? "", blocks: [], errors: [] };
+    const files =
+      agentReply && text ? extractFiles(text) : { text: text ?? "", paths: [] };
+    const reply = agentReply
+      ? extractBlocks(files.text)
+      : { text: files.text, blocks: [], errors: [] };
     if (reply.errors.length > 0) {
       bb.log.warn(
         `Could not parse slack-blocks from ${bbThreadId}: ${reply.errors.join("; ")}`,
@@ -1191,12 +1200,26 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     }
     const footer = agentReply && text ? await modelFooter(agentReply) : null;
     for (const binding of targets) {
+      const notes = await uploadFiles(
+        current,
+        binding.channelId,
+        binding.threadTs,
+        files.paths,
+        [threadStorage, filesDir(binding.slackKey)],
+      );
+      if (notes.length > 0) {
+        bb.log.warn(
+          `Could not upload files from ${bbThreadId}: ${notes.join("; ")}`,
+        );
+      }
       if (text) {
         await postMarkdown(
           current,
           binding.channelId,
           binding.threadTs,
-          reply.text,
+          [reply.text, ...notes.map((note) => `_(not attached: ${note})_`)]
+            .join("\n\n")
+            .trim(),
           {
             footer,
             blocks: reply.blocks,

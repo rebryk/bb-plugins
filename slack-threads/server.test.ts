@@ -1,4 +1,4 @@
-import { readFile, access } from "node:fs/promises";
+import { readFile, access, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createFakePluginHost, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import type { Message, Thread } from "chat";
@@ -141,6 +141,29 @@ it("forwards approval attachments to the worker after resolving approval", async
     threadId: "thr_worker", resolution: { decision: "allow_once" },
   });
   expect(send.mock.invocationCallOrder[0]).toBeGreaterThan(resolve.mock.invocationCallOrder[0]!);
+});
+
+it("uploads the files of a slack-files fence and posts the rest of the reply", async () => {
+  const upload = vi.fn(async (_args: unknown) => ({ ok: true }));
+  Object.assign(connection, { slack: { webClient: { filesUploadV2: upload } } });
+  await inbound(connection, thread, [message("1731.1", "first.png")], "mention");
+  const chart = join(filesDir, "chart.png");
+  await writeFile(chart, "png");
+  host.harness.inspection.sdk.stub("threads.defaultExecutionOptions", async () => null);
+  host.harness.inspection.sdk.stub("plugins.callRpc", async () => null);
+  await host.harness.behavior.emitThreadEvent("thread.idle", {
+    thread: makeThreadResponse({ id: "thr_test" }),
+    lastAssistantText: `Here it is.\n\n\`\`\`slack-files\n${chart}\n/nope/gone.png\n\`\`\``,
+  });
+  expect(upload).toHaveBeenCalledWith({
+    channel_id: "C1", thread_ts: "1731.1",
+    file_uploads: [{ file: Buffer.from("png"), filename: "chart.png" }],
+  });
+  expect(postMarkdown).toHaveBeenLastCalledWith(
+    connection, "C1", "1731.1",
+    "Here it is.\n\n_(not attached: gone.png: not found or not readable)_",
+    expect.anything(),
+  );
 });
 
 it("lets only top-level posts through in ownPosts channels", () => {
