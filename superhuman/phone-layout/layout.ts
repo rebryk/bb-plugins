@@ -105,11 +105,11 @@ function startKeyboardMark(doc: Document, win: Window): () => void {
     if (width !== across) {
       across = width;
       full = typing ? 0 : height;
-    } else if (!typing) full = height;
-    else if (full) full = Math.max(full, height);
-    // Turned or folded with a field in focus, the full height is unknown;
-    // the window's own stands in once iOS, which turns it late, has turned it.
-    if (typing && !full && Math.abs(win.outerWidth - width) <= 1) full = win.outerHeight;
+    } else full = typing ? Math.max(full, height) : height;
+    // Turned or folded with a field in focus, the full height is unknown
+    // until the page shows it, as when the keyboard closes, or the window's
+    // own stands in, once iOS, which turns it late, has turned it too.
+    if (typing && Math.abs(win.outerWidth - width) <= width * 0.05) full = Math.max(full, win.outerHeight);
     const open = typing && height < full * KEYBOARD;
     if (root.hasAttribute("data-phone-keyboard") !== open) {
       root.toggleAttribute("data-phone-keyboard", open);

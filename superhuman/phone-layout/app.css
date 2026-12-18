@@ -1007,13 +1007,14 @@ html[data-phone-column] {
     display: none;
   }
 
-  @container style(--phone-layout-keyboard: 1) {
+  &[data-phone-keyboard]
     :is([data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
-      form[data-promptbox]
-      [data-promptbox-submit-group]:has(button[aria-label="Stop run"]) {
-      display: flex;
-    }
+    form[data-promptbox]
+    [data-promptbox-submit-group]:has(button[aria-label="Stop run"]) {
+    display: flex;
+  }
 
+  @container style(--phone-layout-keyboard: 1) {
     header:has(> [data-testid="app-page-header-content-row"] > div > [data-thread-header-workflow-actions]) {
       display: block;
     }
