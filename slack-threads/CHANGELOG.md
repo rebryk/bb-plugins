@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7
+
+- Agents attach files to their replies with a `slack-files` fence: the plugin
+  uploads them into the Slack thread. The Slack app needs the new
+  `files:write` scope.
+
 ## 0.1.6
 
 - Add the `fallbackProvider` and `fallbackModel` settings. While pooled

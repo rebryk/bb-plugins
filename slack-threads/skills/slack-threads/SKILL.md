@@ -62,6 +62,25 @@ Slack app needs `files:read`. Files stay until the coordinator is deleted.
   code); avoid Markdown tables and HTML, and use `slack-blocks` (below) for
   tables and charts.
 
+## Attach files
+
+To attach files (images, PDFs, CSVs) to a reply, put a fenced code block with
+the language `slack-files` in your final reply, one absolute path per line:
+
+````markdown
+```slack-files
+/path/to/thread-storage/conversion.png
+```
+````
+
+Save the files in your thread storage (`BB_THREAD_STORAGE`): the plugin
+attaches only files from bb thread storage on the BB server, a worker's
+included, and from the Slack thread's downloaded files. It uploads them as
+one Slack message above the reply text: up to 10 files of 25 MB each. A file
+it cannot upload gets a note in the reply instead. Never write the path into
+the reply text: people in Slack cannot open it. The Slack app needs
+`files:write`.
+
 ## Charts and tables
 
 When someone in Slack asks for a chart, a trend or a breakdown, or for a table,

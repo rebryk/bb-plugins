@@ -1,16 +1,28 @@
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { Attachment, Message } from "chat";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MAX_FILES,
+  MAX_UPLOADS,
+  UPLOAD_TIMEOUT_MS,
+  extractFiles,
   fileName,
   removeFiles,
   saveFiles,
   threadFilesDir,
+  uploadFiles,
 } from "./files";
-import { describeMessage } from "./slack";
+import { describeMessage, type SlackConnection } from "./slack";
 
 const message = (id: string, attachments: Attachment[], text = "look") =>
   ({
@@ -146,5 +158,117 @@ describe("describeMessage", () => {
       ].join("\n"),
     );
     expect(describeMessage(message("1731.2", [], " hi "))).toBe("ann: hi");
+  });
+});
+
+describe("extractFiles", () => {
+  it("takes every slack-files fence out and lists each path once", () => {
+    const reply = [
+      "Here is the chart.",
+      "```slack-files",
+      "/s/chart.png",
+      "  /s/data.csv  ",
+      "",
+      "```",
+      "```slack-files",
+      "/s/chart.png",
+      "```",
+    ].join("\n");
+    expect(extractFiles(reply)).toEqual({
+      text: "Here is the chart.\n\n",
+      paths: ["/s/chart.png", "/s/data.csv"],
+    });
+  });
+
+  it("leaves other fences and inline mentions alone", () => {
+    for (const text of [
+      "```ts\nconst a = 1;\n```",
+      "```slack-files-demo\n/s/a.png\n```",
+      "Use ```slack-files\n/s/a.png\n```",
+    ]) {
+      expect(extractFiles(text)).toEqual({ text, paths: [] });
+    }
+  });
+});
+
+describe("uploadFiles", () => {
+  const upload = vi.fn(async (_args: unknown) => ({ ok: true }));
+  const connection = {
+    slack: { webClient: { filesUploadV2: upload } },
+  } as unknown as SlackConnection;
+  const send = (paths: string[]) =>
+    uploadFiles(connection, "C1", "1731.1", paths, [dir]);
+
+  beforeEach(() => upload.mockClear());
+  afterEach(() => vi.useRealTimers());
+
+  it("uploads readable files as one message and notes the others", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "slack-outside-"));
+    await writeFile(join(outside, "secret.txt"), "token");
+    await writeFile(join(dir, "chart.png"), "png");
+    await writeFile(join(dir, "locked.png"), "png");
+    await chmod(join(dir, "locked.png"), 0o000);
+    await mkdir(join(dir, "folder"));
+    const many = Array.from({ length: MAX_UPLOADS }, (_, i) =>
+      join(dir, `${i}.txt`),
+    );
+    await Promise.all(many.map((path) => writeFile(path, "x")));
+    const notes = await send([
+      join(dir, "chart.png"),
+      "chart.png",
+      join(outside, "secret.txt"),
+      join(dir, "..", basename(outside), "secret.txt"),
+      join(dir, "missing.png"),
+      join(dir, "locked.png"),
+      join(dir, "folder"),
+      ...many,
+    ]);
+    await rm(outside, { recursive: true, force: true });
+    expect(upload).toHaveBeenCalledWith({
+      channel_id: "C1",
+      thread_ts: "1731.1",
+      file_uploads: [
+        { file: Buffer.from("png"), filename: "chart.png" },
+        ...many
+          .slice(0, -1)
+          .map((_, i) => ({ file: Buffer.from("x"), filename: `${i}.txt` })),
+      ],
+    });
+    expect(notes).toEqual([
+      "chart.png: not an absolute path",
+      "secret.txt: outside thread storage",
+      "secret.txt: outside thread storage",
+      "missing.png: not found or not readable",
+      "locked.png: not found or not readable",
+      "folder: not a file",
+      `${MAX_UPLOADS - 1}.txt: over the limit of ${MAX_UPLOADS} files`,
+    ]);
+  });
+
+  it("notes Slack's error for each file and skips an empty list", async () => {
+    await writeFile(join(dir, "chart.png"), "png");
+    upload.mockRejectedValueOnce(
+      Object.assign(new Error("An API error occurred: missing_scope"), {
+        data: { ok: false, error: "missing_scope" },
+      }),
+    );
+    expect(await send([join(dir, "chart.png")])).toEqual([
+      "chart.png: missing_scope",
+    ]);
+    expect(await send([])).toEqual([]);
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it(`gives up on Slack after ${UPLOAD_TIMEOUT_MS / 1000} s`, async () => {
+    await writeFile(join(dir, "chart.png"), "png");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    upload.mockImplementationOnce(() => {
+      // The timer starts right after this call returns.
+      queueMicrotask(() => vi.advanceTimersByTime(UPLOAD_TIMEOUT_MS));
+      return new Promise(() => {});
+    });
+    expect(await send([join(dir, "chart.png")])).toEqual([
+      "chart.png: timed out",
+    ]);
   });
 });
