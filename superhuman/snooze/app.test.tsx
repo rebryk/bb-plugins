@@ -331,13 +331,18 @@ describe("header moon", () => {
   it("snoozes until tomorrow at 9:00 on a tap, keeping Last used", async () => {
     const { slot, moon } = await renderMoon();
     expect(moon.title).toBe("Snooze until tomorrow; hold for other times");
-    fireEvent.pointerDown(moon, touch);
-    fireEvent.pointerUp(moon, touch);
+    // A second tap while the snooze is on its way does nothing.
+    for (let i = 0; i < 2; i++) {
+      fireEvent.pointerDown(moon, touch);
+      fireEvent.pointerUp(moon, touch);
+    }
     await vi.waitFor(() => expect(toast.custom).toHaveBeenCalledTimes(1));
-    expect(slot.inspection.rpcCalls).toContainEqual({
-      method: "snooze",
-      input: { threadId: "t2", until: new Date(2026, 8, 27, 9).getTime(), choice: null },
-    });
+    expect(slot.inspection.rpcCalls.filter((call) => call.method === "snooze")).toEqual([
+      {
+        method: "snooze",
+        input: { threadId: "t2", until: new Date(2026, 8, 27, 9).getTime(), choice: null },
+      },
+    ]);
     expect(slot.inspection.navigateCalls).toEqual([{ method: "toCompose" }]);
     renderToast();
     expect(screen.getByText("Snoozed until tomorrow at 9:00 AM")).toBeTruthy();

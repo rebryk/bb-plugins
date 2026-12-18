@@ -506,8 +506,7 @@ function PaletteDialog(props: {
  * Snoozes a thread, moves on to the next one if it was open, and offers Undo.
  * Null `choice` keeps Last used as it was.
  */
-function useSnooze() {
-  const rpc = useRpc<typeof rpcContract>();
+function useSnooze(rpc: SnoozeRpc) {
   const context = useBbContext();
   const navigate = useBbNavigate();
   return async function snooze(
@@ -560,7 +559,7 @@ function SnoozeDialogs() {
   const { dialog, open } = useDialogState();
   const { rpc, snoozes, last } = useSnoozes();
   const navigate = useBbNavigate();
-  const snooze = useSnooze();
+  const snooze = useSnooze(rpc);
   const on = useSnoozeOn();
   const anchor = useSnoozedSearch(rpc, on, snoozes);
   useEffect(() => {
@@ -608,13 +607,19 @@ function SnoozeDialogs() {
  */
 function MoonButton({ threadId }: PluginThreadHeaderActionProps) {
   const { rpc, snoozes } = useSnoozes();
-  const snooze = useSnooze();
+  const snooze = useSnooze(rpc);
   const on = useSnoozeOn();
+  // A second tap while the first one's snooze is on its way does nothing.
+  const busy = useRef(false);
   const row = snoozes.find((row) => row.threadId === threadId);
   const press = usePress(
     () => {
-      if (row === undefined) void snooze(threadId, tomorrow(Date.now()), null);
-      else unsnooze(rpc, threadId);
+      if (busy.current) return;
+      if (row !== undefined) return unsnooze(rpc, threadId);
+      busy.current = true;
+      void snooze(threadId, tomorrow(Date.now()), null).finally(() => {
+        busy.current = false;
+      });
     },
     () => openDialog({ kind: "snooze", threadId }),
   );

@@ -64,9 +64,19 @@ describe("usePress", () => {
 
     fireEvent.pointerDown(button, touch);
     act(() => vi.advanceTimersByTime(400));
+    // A long touch may also bring a context menu.
+    expect(fireEvent.contextMenu(button)).toBe(false);
     expect(onHold).not.toHaveBeenCalled();
     fireEvent.pointerUp(button, touch);
     expect(onHold).toHaveBeenCalledTimes(1);
+    expect(onTap).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a press when another finger ends", () => {
+    const { onTap, button, touch } = setup();
+    fireEvent.pointerDown(button, touch);
+    fireEvent.lostPointerCapture(button, { pointerId: 2 });
+    fireEvent.pointerUp(button, touch);
     expect(onTap).toHaveBeenCalledTimes(1);
   });
 
@@ -79,23 +89,14 @@ describe("usePress", () => {
     expect(onHold).not.toHaveBeenCalled();
   });
 
-  it("takes a right click for a hold and a keyboard's click for a tap", () => {
-    const { onTap, onHold, button } = setup();
+  it("takes a right click, or a Control click, for a hold and a keyboard's click for a tap", () => {
+    const { onTap, onHold, button, touch } = setup();
     expect(fireEvent.contextMenu(button)).toBe(false);
-    expect(onHold).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(button, { ...touch, ctrlKey: true });
+    fireEvent.contextMenu(button);
+    fireEvent.pointerUp(button, { ...touch, ctrlKey: true });
+    expect(onHold).toHaveBeenCalledTimes(2);
     fireEvent.click(button, { detail: 0 });
     expect(onTap).toHaveBeenCalledTimes(1);
-  });
-
-  it("holds once when a long touch also brings a context menu", () => {
-    vi.useFakeTimers();
-    const { onTap, onHold, button, touch } = setup();
-    fireEvent.pointerDown(button, touch);
-    act(() => vi.advanceTimersByTime(500));
-    expect(fireEvent.contextMenu(button)).toBe(false);
-    expect(onHold).not.toHaveBeenCalled();
-    fireEvent.pointerUp(button, touch);
-    expect(onHold).toHaveBeenCalledTimes(1);
-    expect(onTap).not.toHaveBeenCalled();
   });
 });

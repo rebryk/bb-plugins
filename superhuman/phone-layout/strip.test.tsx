@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { installTestPluginRuntime } from "@get-bb/plugin-sdk/testing/app";
 import { COLUMN } from "./layout";
 import { Strip } from "./strip";
@@ -13,6 +13,7 @@ afterEach(() => {
   document.body.innerHTML = "";
   document.documentElement.removeAttribute(COLUMN);
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("strip", () => {
@@ -39,7 +40,10 @@ describe("strip", () => {
     expect(click).toHaveBeenCalledTimes(1);
     expect(menu).not.toHaveBeenCalled();
 
-    fireEvent.contextMenu(stand);
+    vi.useFakeTimers();
+    fireEvent.pointerDown(stand, touch);
+    act(() => vi.advanceTimersByTime(400));
+    fireEvent.pointerUp(stand, touch);
     expect(menu).toHaveBeenCalledTimes(1);
     expect(click).toHaveBeenCalledTimes(1);
   });

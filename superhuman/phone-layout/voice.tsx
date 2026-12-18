@@ -64,7 +64,7 @@ export function AttachButton() {
     pane()?.querySelector<HTMLInputElement>(`${FORM} input[type="file"]`)?.click();
   };
   // The message box keeps the keyboard while this is pressed.
-  const press = usePress(attach, attach);
+  const press = usePress(attach);
   return (
     <button type="button" aria-label="Attach files" {...press}>
       <Icon name="Paperclip" aria-hidden />

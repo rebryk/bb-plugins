@@ -10,8 +10,8 @@ gets a new version. Each version is tagged `superhuman/v<version>`.
   it. A long press or a right click opens the picker of times, as a click did.
 - On a near-square touch screen, Send in the strip sends on the first tap while
   the keyboard is open, and the keyboard stays up. It used to close the
-  keyboard first and send nothing. The strip's buttons act on release and leave
-  the keyboard up, and a long press on one does what it does on BB's own button.
+  keyboard first and send nothing. A long press on a button that stands in for
+  one of BB's works as a right click on BB's.
 
 ## 0.1.35 (2026-12-17)
 
