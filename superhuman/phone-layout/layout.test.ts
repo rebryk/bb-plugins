@@ -135,11 +135,11 @@ function go(path: string) {
   if (!path.startsWith("/settings")) list?.remove();
 }
 
-it("marks the page while a field has the keyboard open, as on Android", () => {
-  const view = Object.assign(new EventTarget(), { height: 800 });
+it("marks the page while a field has the keyboard open, as on Android", async () => {
+  const view = Object.assign(new EventTarget(), { height: 800, width: 400, scale: 1 });
   vi.stubGlobal("visualViewport", view);
   window.matchMedia = vi.fn((query: string) =>
-    query.includes("orientation") ? { matches: false } : phone,
+    query.includes("orientation") ? Object.assign(new EventTarget(), { matches: false }) : phone,
   ) as unknown as typeof window.matchMedia;
   const open = () => document.documentElement.hasAttribute("data-phone-keyboard");
   const stop = startPhoneLayout(document);
@@ -151,13 +151,83 @@ it("marks the page while a field has the keyboard open, as on Android", () => {
     view.dispatchEvent(new Event("resize"));
     expect(open()).toBe(true);
     message().blur();
+    await settle();
     expect(open()).toBe(false);
+    // Turning the phone with the keyboard open: iOS turns the window's own
+    // sides late, and the keyboard counts again once it has, shown, hidden
+    // and shown with the focus kept.
+    view.height = 800;
+    view.dispatchEvent(new Event("resize"));
+    message().focus();
+    view.height = 420;
+    view.dispatchEvent(new Event("resize"));
+    expect(open()).toBe(true);
+    Object.assign(view, { height: 250, width: 280 });
+    view.dispatchEvent(new Event("resize"));
+    expect(open()).toBe(false);
+    Object.defineProperties(window, {
+      outerWidth: { configurable: true, value: 283 },
+      outerHeight: { configurable: true, value: 560 },
+    });
+    window.dispatchEvent(new Event("resize"));
+    expect(open()).toBe(true);
+    for (const [height, shown] of [[560, false], [300, true]] as const) {
+      view.height = height;
+      view.dispatchEvent(new Event("resize"));
+      expect(open()).toBe(shown);
+    }
+    // Where the window's sides never match the page's, the keyboard counts
+    // again once it has closed and opened with the focus kept.
+    for (const [height, width, shown] of [[400, 400, false], [800, 400, false], [420, 400, true]] as const) {
+      Object.assign(view, { height, width });
+      view.dispatchEvent(new Event("resize"));
+      expect(open()).toBe(shown);
+    }
+    // Where the keyboard leaves the page whole, as on iOS, the page's own
+    // height counts at once.
+    Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: 600 });
+    Object.assign(view, { height: 300, width: 300 });
+    view.dispatchEvent(new Event("resize"));
+    expect(open()).toBe(true);
+    delete (document.documentElement as { clientHeight?: number }).clientHeight;
+    message().blur();
+    await settle();
+    // A file picker takes no keyboard, even when the page shrinks under its sheet.
+    const picker = document.body.appendChild(Object.assign(document.createElement("input"), { type: "file" }));
+    picker.focus();
+    view.dispatchEvent(new Event("resize"));
+    expect(open()).toBe(false);
+    picker.remove();
     // A short viewport without a field, as with the browser's own panels.
     view.dispatchEvent(new Event("resize"));
     expect(open()).toBe(false);
   } finally {
     stop();
     vi.unstubAllGlobals();
+    delete (window as { outerWidth?: number }).outerWidth;
+    delete (window as { outerHeight?: number }).outerHeight;
   }
   expect(open()).toBe(false);
+});
+
+it("fits an open foldable on its side and gives the page its viewport back", () => {
+  const viewport = "width=device-width, initial-scale=1.0, viewport-fit=cover";
+  document.head.innerHTML = `<meta name="viewport" content="${viewport}">`;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')!;
+  vi.stubGlobal("visualViewport", Object.assign(new EventTarget(), { width: 951, height: 669, scale: 1 }));
+  Object.defineProperties(window, {
+    outerWidth: { configurable: true, value: 951 },
+    outerHeight: { configurable: true, value: 669 },
+  });
+  const stop = startPhoneLayout(document);
+  try {
+    expect(meta.content).toBe("width=767, initial-scale=1.2399, viewport-fit=cover");
+  } finally {
+    stop();
+    vi.unstubAllGlobals();
+    delete (window as { outerWidth?: number }).outerWidth;
+    delete (window as { outerHeight?: number }).outerHeight;
+  }
+  expect(meta.content).toBe(viewport);
+  document.head.replaceChildren();
 });

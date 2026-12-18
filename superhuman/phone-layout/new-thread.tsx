@@ -6,7 +6,7 @@ import {
   type PluginThreadHeaderActionProps,
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "../components/ui/icon";
-import { PHONE } from "./layout";
+import { COLUMN, PHONE } from "./layout";
 
 function usePhone() {
   return useSyncExternalStore(
@@ -16,6 +16,18 @@ function usePhone() {
       return () => phone.removeEventListener("change", change);
     },
     () => window.matchMedia(PHONE).matches,
+  );
+}
+
+/** Whether layout.ts has marked the screen near square, following the mark. */
+export function useColumn() {
+  return useSyncExternalStore(
+    (change) => {
+      const observer = new MutationObserver(change);
+      observer.observe(document.documentElement, { attributeFilter: [COLUMN] });
+      return () => observer.disconnect();
+    },
+    () => document.documentElement.hasAttribute(COLUMN),
   );
 }
 
@@ -51,4 +63,12 @@ export function NewThreadButton(_: PluginThreadHeaderActionProps) {
       />
     </button>
   );
+}
+
+/**
+ * The thread menu's New thread, where the column at the right of a
+ * near-square screen holds the microphone in its place.
+ */
+export function useNewThreadMenuData() {
+  return { on: useColumn() };
 }

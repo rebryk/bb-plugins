@@ -43,7 +43,8 @@ that snoozes a thread until a time you pick or until its agent needs you, in its
 header and in every thread menu just before Archive, with an Archive button
 beside it; archived threads in thread search, where ⌘↵ unsnoozes or unarchives a
 thread; a close button on the cards above a thread's message box; BB's bars at
-the bottom of a phone's screen, with swipes from its edges and haptics; an
+the bottom of a phone's screen, or in one column at a foldable's right edge
+with a tap-to-talk microphone, with swipes from its edges and haptics; an
 option to drop the macOS app's title bar; one tone for BB's icons, with no
 external editor picker in the thread bar; and an option for agents to answer in
 few words of plain English.

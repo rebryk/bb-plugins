@@ -1,6 +1,14 @@
 const PHONE = "(width < 48rem) and (pointer: coarse)";
 const PREVIEW = '[role="dialog"]:has([aria-label="Close image preview"])';
-const LIMITS = "maximum-scale=1, user-scalable=no";
+// The page's own scale, as Mobile Layout sets it for a wide foldable, is the
+// limit. Its own limits come off before they go on again, whatever else in the
+// tag has changed meanwhile.
+const unlocked = (content: string) => content.replace(/,\s*maximum-scale=[^,]+,\s*user-scalable=no$/, "");
+const lock = (content: string) => {
+  const base = unlocked(content);
+  const scale = /initial-scale=([\d.]+)/.exec(base)?.[1] ?? "1";
+  return `${base ? `${base}, ` : ""}maximum-scale=${scale}, user-scalable=no`;
+};
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 
 function point(touches: TouchList) {
@@ -15,9 +23,7 @@ function point(touches: TouchList) {
 /** Keep the browser at 100%; fullscreen images own their pinch and pan. */
 function startLock(doc: Document) {
   const meta = doc.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-  const original = meta?.content ?? "";
-  const locked = original ? `${original}, ${LIMITS}` : LIMITS;
-  if (meta) meta.content = locked;
+  if (meta) meta.content = lock(meta.content);
   const roots = [doc.documentElement, doc.body];
   const actions = roots.map((root) => root.style.touchAction);
   for (const root of roots) root.style.touchAction = "manipulation";
@@ -96,7 +102,7 @@ function startLock(doc: Document) {
   doc.addEventListener("load", loaded, true);
   return () => {
     restoreImage();
-    if (meta?.content === locked) meta.content = original;
+    if (meta) meta.content = unlocked(meta.content);
     for (const type of ["gesturestart", "gesturechange"]) doc.removeEventListener(type, cancel, true);
     for (const type of ["touchstart", "touchend", "touchcancel"] as const) doc.removeEventListener(type, start, true);
     doc.removeEventListener("touchmove", move, true);

@@ -1,11 +1,16 @@
 import { useEffect } from "react";
-import { useSettings, type PluginAppBuilder } from "@get-bb/plugin-sdk/app";
+import {
+  experimental_THREAD_ACTION_GROUPS,
+  useSettings,
+  type PluginAppBuilder,
+} from "@get-bb/plugin-sdk/app";
 import { startDrawerHaptics } from "../haptics/drawers";
 import { lockZoom } from "../zoom-lock/lock";
 import { startKeyboardSwipe } from "./keyboard";
 import { startPhoneLayout } from "./layout";
-import { NewThreadButton } from "./new-thread";
+import { NewThreadButton, useNewThreadMenuData } from "./new-thread";
 import { startPanelSlide } from "./slide";
+import { Strip } from "./strip";
 import { startPanelSwipe } from "./swipe";
 import "./app.css";
 import "./slide.css";
@@ -26,7 +31,7 @@ function PhoneLayout() {
     ];
     return () => stops.forEach((stop) => stop());
   }, [enabled]);
-  return null;
+  return enabled ? <Strip /> : null;
 }
 
 export default function registerPhoneLayout(app: PluginAppBuilder) {
@@ -37,5 +42,21 @@ export default function registerPhoneLayout(app: PluginAppBuilder) {
     id: "new-thread",
     title: "New thread",
     component: NewThreadButton,
+  });
+  app.slots.experimental_threadAction({
+    id: "new-thread-menu",
+    title: "New thread",
+    icon: "MessageSquarePlus",
+    group: experimental_THREAD_ACTION_GROUPS.open,
+    useData: useNewThreadMenuData,
+    item: ({ thread, data, navigate }) =>
+      data.on
+        ? {
+            label: "New thread",
+            icon: "MessageSquarePlus",
+            run: () =>
+              navigate.toCompose({ projectId: thread.projectId, focusPrompt: true }),
+          }
+        : null,
   });
 }

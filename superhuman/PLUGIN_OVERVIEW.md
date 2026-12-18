@@ -17,6 +17,8 @@ Superhuman-style speed for BB:
   hidden in its thread until its words change.
 - **Mobile Layout.** Bottom bars, edge swipes, and haptics on phones, with a
   fixed interface scale and pinch-to-zoom images. Thread titles stay hidden.
+  On a near-square screen, such as a foldable's, one glass column of buttons
+  at the right, with a microphone: tap to talk, hold to type.
 - **Hide Title Bar.** In the macOS desktop app, no top row with back, forward,
   and the sidebar button; their shortcuts still work.
 - **UI Polish.** Icons in one tone and a thread bar without the external editor
