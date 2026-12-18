@@ -92,13 +92,16 @@ export interface Preset {
 const MORNING = 9;
 const SLOTS = [MORNING, 15, 18];
 
+/** Tomorrow at 9:00, what a tap on the moon snoozes until. */
+export const tomorrow = (ref: number) => at(ref, 1, MORNING);
+
 export function presets(ref: number): Preset[] {
   const list: Preset[] = [];
   const later = SLOTS.map((h) => at(ref, 0, h)).find(
     (ms) => ms - minuteOf(ref) >= HOUR,
   );
   if (later) list.push({ id: "later", title: "Later today", until: later });
-  list.push({ id: "tomorrow", title: "Tomorrow", until: at(ref, 1, MORNING) });
+  list.push({ id: "tomorrow", title: "Tomorrow", until: tomorrow(ref) });
   list.push({
     id: "nextweek",
     title: "Next week",

@@ -301,6 +301,77 @@ describe("thread menus", () => {
   });
 });
 
+describe("header moon", () => {
+  const touch = { pointerId: 1, isPrimary: true, button: 0, clientX: 5, clientY: 5 };
+
+  /** The moon on thread t2, which is open, with the dialogs' overlay. */
+  async function renderMoon(snoozes: Snooze[] = []) {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    const app = await loadPluginApp(asPluginApp(() => import("./app")));
+    const options = {
+      context: { threadId: "t2", projectId: "p1" },
+      rpc: {
+        listSnoozes: () => ({ snoozes, last: null }),
+        snooze: () => ({ title: "Fix the login bug", previous: null, hidden: ["t2"] }),
+        unsnooze: () => null,
+      },
+    };
+    renderSlot(app.appOverlays[0]!, {}, options);
+    const slot = renderSlot(
+      app.threadHeaderActions[0]!,
+      { threadId: "t2", projectId: "p1", isCompactViewport: false },
+      options,
+    );
+    const name = snoozes.length ? /^Snoozed until/ : "Snooze until tomorrow";
+    const moon = await screen.findByRole("button", { name });
+    return { slot, moon };
+  }
+
+  it("snoozes until tomorrow at 9:00 on a tap, keeping Last used", async () => {
+    const { slot, moon } = await renderMoon();
+    expect(moon.title).toBe("Snooze until tomorrow; hold for other times");
+    // A second tap while the snooze is on its way does nothing.
+    for (let i = 0; i < 2; i++) {
+      fireEvent.pointerDown(moon, touch);
+      fireEvent.pointerUp(moon, touch);
+    }
+    await vi.waitFor(() => expect(toast.custom).toHaveBeenCalledTimes(1));
+    expect(slot.inspection.rpcCalls.filter((call) => call.method === "snooze")).toEqual([
+      {
+        method: "snooze",
+        input: { threadId: "t2", until: new Date(2026, 8, 27, 9).getTime(), choice: null },
+      },
+    ]);
+    expect(slot.inspection.navigateCalls).toEqual([{ method: "toCompose" }]);
+    renderToast();
+    expect(screen.getByText("Snoozed until tomorrow at 9:00 AM")).toBeTruthy();
+    expect(screen.queryByText("Tomorrow")).toBeNull();
+  });
+
+  it("opens the picker on a right click", async () => {
+    const { slot, moon } = await renderMoon();
+    fireEvent.contextMenu(moon);
+    await screen.findByText("Tomorrow");
+    expect(slot.inspection.rpcCalls.map((call) => call.method)).not.toContain("snooze");
+  });
+
+  it("wakes a snoozed thread on a tap", async () => {
+    const { slot, moon } = await renderMoon([
+      { threadId: "t2", title: "Fix the login bug", until: NOW + 3_600_000 },
+    ]);
+    fireEvent.pointerDown(moon, touch);
+    fireEvent.pointerUp(moon, touch);
+    await vi.waitFor(() => {
+      expect(slot.inspection.rpcCalls).toContainEqual({
+        method: "unsnooze",
+        input: { threadId: "t2" },
+      });
+    });
+    expect(slot.inspection.rpcCalls.map((call) => call.method)).not.toContain("snooze");
+  });
+});
+
 describe("sidebar order", () => {
   it("skips rows that aren't visible, as in a collapsed group", () => {
     sidebar(`

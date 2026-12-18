@@ -722,6 +722,9 @@ html[data-phone-column] {
     font-size: 0;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
+    /* A hold is the button's own, not iOS's callout or a selection. */
+    -webkit-touch-callout: none;
+    user-select: none;
     animation: phone-layout-strip-in 160ms ease-out both;
     transition: scale 120ms ease-out;
 
@@ -790,8 +793,6 @@ html[data-phone-column] {
 
   [data-strip-slot="bottom"] button {
     touch-action: none;
-    -webkit-touch-callout: none;
-    user-select: none;
   }
 
   /* ---------- The pages leave the strip ---------- */

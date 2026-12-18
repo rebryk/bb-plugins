@@ -7,9 +7,10 @@ Superhuman-style speed for BB:
   keyboard layout.
 - **Universal Search.** Find commands, threads, and snoozed threads using both
   the typed query and its English/Russian keyboard equivalent.
-- **Snooze.** Hide a thread until a time you pick, or **Someday** with no time,
-  from the moon in its header or any thread menu; it comes back sooner when its
-  agent needs you. **Show snoozed threads** lists them.
+- **Snooze.** Tap the moon in a thread's header to hide the thread until
+  tomorrow at 9:00, with Undo, or hold or right-click it to pick a time or
+  **Someday** with no time; it comes back sooner when its agent needs you.
+  **Show snoozed threads** lists them.
 - **Archive Button.** Archive a thread from its header, next to Snooze.
 - **Search Actions.** Thread search lists archived threads too, and **⌘↵**
   unsnoozes a snoozed thread or unarchives an archived one instead of opening
@@ -43,7 +44,8 @@ Shortcuts work on desktop, outside text fields, by key position, so **H** is
 position as well when the typed character has no binding. While a modifier's
 hints show, BB's own hints stay hidden. Snooze sits before Archive in every
 thread menu. To snooze from a sidebar row in one click, add it in the row
-menu's **Customize row actions**.
+menu's **Customize row actions**. A tap on the filled moon of a snoozed thread
+wakes it.
 
 A thread snoozed until **Someday** stays hidden until its agent finishes a turn
 or needs an answer, or until you unsnooze it. Type "forever" to find it in the
@@ -73,8 +75,10 @@ While an agent's question has its Other… field open, the words go into that
 field instead. A long press shows the box for typing, and it stays until another
 long press hides it, after a reload too. Files you attach wait in the box, shown
 or not, and go with the next voice message. While the box holds something, Send
-stands above the microphone and sends it without one. The home page's strip ends
-with the same buttons, for a new thread. New thread moves to the thread's menu.
+stands above the microphone and sends it without one, on the first tap while
+the keyboard is open. A long press on a button that stands in for one of BB's
+works as a right click on BB's. The home page's strip ends with the same
+buttons, for a new thread. New thread moves to the thread's menu.
 The right panel's tabs stay a row, a glass bar at its foot, and the strip holds
 Hide right panel and New tab. The thread list's footer, with the plan limits,
 and another page's bar, such as the path in Settings, float at the bottom as

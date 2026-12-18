@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/ui/icon";
 import { tap } from "../haptics/drawers";
+import { usePress } from "../lib/press";
 
 // app.css shows the message boxes while the page has this mark on <html>.
 const COMPOSE = "data-phone-compose";
@@ -20,17 +21,12 @@ const QUESTION = "[data-question-form]";
 const START = 'button[aria-label="Start voice input"]';
 const SEND = 'button[aria-label="Send voice input"], button[aria-label="Stop and add text"]';
 const CANCEL = 'button[aria-label="Cancel recording"], button[aria-label="Cancel transcription"]';
-// A press this long switches between voice and typing; a shorter one is a tap.
-const HOLD_MS = 400;
-// A finger that moves this far is scrolling or swiping, not pressing.
-const SLOP_PX = 10;
 // How often BB's recording is checked, and how long a start may wait, such as
 // for the microphone's permission, before a tap sent meanwhile is dropped.
 const POLL_MS = 150;
 const START_MS = 15000;
 
 type Phase = "idle" | "starting" | "recording" | "sending";
-type Press = { id: number; x: number; y: number; timer: number; long: boolean };
 
 // Whether the box shows, kept until a long press switches it.
 let typingMode = (() => {
@@ -63,15 +59,14 @@ export function useComposeMark(on: boolean) {
 
 /** Opens BB's file picker for the message box in view. */
 export function AttachButton() {
+  const attach = () => {
+    tap(window);
+    pane()?.querySelector<HTMLInputElement>(`${FORM} input[type="file"]`)?.click();
+  };
+  // The message box keeps the keyboard while this is pressed.
+  const press = usePress(attach);
   return (
-    <button
-      type="button"
-      aria-label="Attach files"
-      onClick={() => {
-        tap(window);
-        pane()?.querySelector<HTMLInputElement>(`${FORM} input[type="file"]`)?.click();
-      }}
-    >
+    <button type="button" aria-label="Attach files" {...press}>
       <Icon name="Paperclip" aria-hidden />
     </button>
   );
@@ -89,7 +84,6 @@ export function VoiceButton() {
   const [phase, setPhaseState] = useState<Phase>("idle");
   const [typing, setTypingState] = useState(typingMode);
   const current = useRef<Phase>("idle");
-  const press = useRef<Press | null>(null);
   // A tap that came before BB's recording started sends it once it has.
   const sendOnStart = useRef(false);
   const startedAt = useRef(0);
@@ -148,7 +142,6 @@ export function VoiceButton() {
       // A recording the strip started ends with it, as when the layout turns off.
       if (current.current === "starting" || current.current === "recording") control(CANCEL)?.click();
       window.clearInterval(follow);
-      window.clearTimeout(press.current?.timer);
       cancelAnimationFrame(focusFrame.current);
     };
   }, []);
@@ -208,10 +201,8 @@ export function VoiceButton() {
     }
   };
 
-  const cancelPress = () => {
-    if (press.current) window.clearTimeout(press.current.timer);
-    press.current = null;
-  };
+  // The switch happens on release, while the touch still opens the keyboard.
+  const press = usePress(tapped, switchMode);
 
   const listening = phase === "starting" || phase === "recording";
   return (
@@ -221,42 +212,7 @@ export function VoiceButton() {
       title={typing ? "Tap to talk, hold to hide the box" : "Tap to talk, hold to type"}
       aria-busy={phase === "sending" || undefined}
       data-phase={listening ? "recording" : phase}
-      onPointerDown={(event) => {
-        if (!event.isPrimary || event.button !== 0) return;
-        event.preventDefault();
-        try {
-          event.currentTarget.setPointerCapture(event.pointerId);
-        } catch {
-          // A pointer the browser no longer tracks; the press still counts.
-        }
-        cancelPress();
-        const next: Press = { id: event.pointerId, x: event.clientX, y: event.clientY, long: false, timer: 0 };
-        next.timer = window.setTimeout(() => {
-          next.long = true;
-          tap(window);
-        }, HOLD_MS);
-        press.current = next;
-      }}
-      onPointerMove={(event) => {
-        const held = press.current;
-        if (!held || event.pointerId !== held.id) return;
-        if (Math.hypot(event.clientX - held.x, event.clientY - held.y) > SLOP_PX) cancelPress();
-      }}
-      onPointerUp={(event) => {
-        const held = press.current;
-        if (!held || event.pointerId !== held.id) return;
-        cancelPress();
-        // The switch happens on release, while the touch still opens the keyboard.
-        if (held.long) switchMode();
-        else tapped();
-      }}
-      onPointerCancel={cancelPress}
-      onLostPointerCapture={cancelPress}
-      // A keyboard or switch control presses buttons with a click alone.
-      onClick={(event) => {
-        if (event.detail === 0) tapped();
-      }}
-      onContextMenu={(event) => event.preventDefault()}
+      {...press}
     >
       <Icon name={listening ? "ArrowUp" : "Mic"} aria-hidden />
     </button>
