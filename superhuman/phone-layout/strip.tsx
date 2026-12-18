@@ -19,13 +19,14 @@ const CHROME = '[data-testid="thread-secondary-panel-top-chrome"]';
 const HEADER = 'header > [data-testid="app-page-header-content-row"]';
 // A thread's header buttons that have no place in the strip.
 const LEFT_OUT = /^(Close pane|Scroll to top|Open folder in|Choose another app|New thread)/;
-// The page's message box, not a sent message's editor.
-const BOX = "[data-app-composer] form[data-promptbox]";
+// The page's message box: a thread's follow-up one, not a sent or queued
+// message's editor beside it, or the home page's.
+const BOX = ':is([data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"]) form[data-promptbox]';
 // BB's Send in the box while it holds something to send, not while it
 // records, nor its Stop run or the microphone BB puts there when it's empty.
 const SEND = `${BOX}:not([data-promptbox-voice-active]) button[data-promptbox-submit-action]:enabled:not([aria-label="Stop run"], [aria-label="Start voice input"])`;
 // While the box records, its Cancel stands in for Attach files.
-const CANCEL = `${BOX}[data-promptbox-voice-active] button[aria-label="Cancel recording"]`;
+const CANCEL = `${BOX}[data-promptbox-voice-active] button:is([aria-label="Cancel recording"], [aria-label="Cancel transcription"])`;
 // The counts of running servers and shared ports, which a phone leaves out.
 const RUNNING = '[role="group"][aria-label="Running and shared"]';
 

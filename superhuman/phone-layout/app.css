@@ -543,11 +543,6 @@ html[data-phone-layout] {
  * to the strip's middle. The pages leave the strip, and their own bars go.
  */
 html[data-phone-column] {
-  --phone-layout-card-inset: calc(var(--spacing, 0.25rem) * 4);
-  --phone-layout-card-bottom: max(
-    var(--phone-layout-card-inset),
-    var(--bb-safe-area-bottom, env(safe-area-inset-bottom, 0px))
-  );
   /*
    * The strip keeps the status bar's size, so on a page that layout.ts
    * scales up, as on an open foldable on its side, it is scaled back down.
@@ -567,12 +562,6 @@ html[data-phone-column] {
     inset 0 0.5px 0 color-mix(in srgb, #fff 40%, transparent),
     0 4px 16px rgb(0 0 0 / 0.08),
     0 1px 2px rgb(0 0 0 / 0.06);
-
-  /* The keyboard's mark, as on a phone, for every width here. */
-  body[style*="--bb-safe-area-bottom"],
-  &[data-phone-keyboard] body {
-    --phone-layout-keyboard: 1;
-  }
 
   /* ---------- The strip ---------- */
 
@@ -844,15 +833,14 @@ html[data-phone-column] {
    * failed, so it can be sent again. Hidden, it still holds a draft and
    * files, which go with the next voice message or the strip's Send, and
    * voice messages record without it. Everything around it stays, such as
-   * an agent's question, a new thread's project, or a sent message being
-   * edited. BB's own microphone, Send and Stop run go: the strip has them.
+   * an agent's question, a new thread's project, or a sent or queued
+   * message being edited, whose form sits outside a thread's follow-up
+   * anchor. BB's own microphone, Send and Stop run go: the strip has them.
    */
   &:not([data-phone-compose])
-    :is([data-thread-window], [data-testid="root-compose-compact-home"])
-    [data-app-composer]
+    :is([data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
     form[data-promptbox]:not(:has([data-promptbox-failed-voice-recordings])),
-  :is([data-thread-window], [data-testid="root-compose-compact-home"])
-    [data-app-composer]
+  :is([data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
     form[data-promptbox]
     :is(:where(button)[aria-label="Start voice input"], [data-promptbox-submit-group]) {
     display: none;
@@ -868,7 +856,7 @@ html[data-phone-column] {
     margin-block-end: 0;
   }
 
-  [data-thread-window] [data-app-composer] form[data-promptbox] {
+  [data-follow-up-composer-anchor] form[data-promptbox] {
     margin-top: calc(var(--spacing, 0.25rem) * 2);
   }
 
@@ -1020,8 +1008,7 @@ html[data-phone-column] {
   }
 
   @container style(--phone-layout-keyboard: 1) {
-    :is([data-thread-window], [data-testid="root-compose-compact-home"])
-      [data-app-composer]
+    :is([data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
       form[data-promptbox]
       [data-promptbox-submit-group]:has(button[aria-label="Stop run"]) {
       display: flex;

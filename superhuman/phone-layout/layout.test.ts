@@ -153,16 +153,25 @@ it("marks the page while a field has the keyboard open, as on Android", async ()
     message().blur();
     await settle();
     expect(open()).toBe(false);
-    // Folding the phone shortens the page without a keyboard; the keyboard
-    // still counts after it, shown, hidden and shown with the focus kept.
+    // Turning the phone with the keyboard open: iOS turns the window's own
+    // sides late, and the keyboard counts again once it has, shown, hidden
+    // and shown with the focus kept.
     view.height = 800;
     view.dispatchEvent(new Event("resize"));
     message().focus();
-    Object.defineProperty(window, "outerHeight", { configurable: true, value: 560 });
-    Object.assign(view, { height: 560, width: 280 });
+    view.height = 420;
+    view.dispatchEvent(new Event("resize"));
+    expect(open()).toBe(true);
+    Object.assign(view, { height: 250, width: 280 });
     view.dispatchEvent(new Event("resize"));
     expect(open()).toBe(false);
-    for (const [height, shown] of [[300, true], [560, false], [300, true]] as const) {
+    Object.defineProperties(window, {
+      outerWidth: { configurable: true, value: 280 },
+      outerHeight: { configurable: true, value: 560 },
+    });
+    window.dispatchEvent(new Event("resize"));
+    expect(open()).toBe(true);
+    for (const [height, shown] of [[560, false], [300, true]] as const) {
       view.height = height;
       view.dispatchEvent(new Event("resize"));
       expect(open()).toBe(shown);
@@ -181,6 +190,7 @@ it("marks the page while a field has the keyboard open, as on Android", async ()
   } finally {
     stop();
     vi.unstubAllGlobals();
+    delete (window as { outerWidth?: number }).outerWidth;
     delete (window as { outerHeight?: number }).outerHeight;
   }
   expect(open()).toBe(false);

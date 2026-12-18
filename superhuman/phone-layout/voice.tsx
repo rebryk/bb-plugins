@@ -6,7 +6,9 @@ import { tap } from "../haptics/drawers";
 const COMPOSE = "data-phone-compose";
 // Where the mark is kept between visits, for this browser only.
 const STORED = "superhuman:phone-compose";
-const FORM = "[data-app-composer] form[data-promptbox]";
+// The page's message box: a thread's follow-up one, not a sent or queued
+// message's editor beside it, or the home page's.
+const FORM = ':is([data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"]) form[data-promptbox]';
 // BB marks its message box while it records or transcribes.
 const VOICE_ACTIVE = "data-promptbox-voice-active";
 // An agent's question, whose Other… opens a field for your own answer with

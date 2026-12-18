@@ -102,12 +102,14 @@ function startKeyboardMark(doc: Document, win: Window): () => void {
     const typing = !!doc.activeElement?.matches(TYPING);
     const height = view.height * view.scale;
     const width = Math.round(view.width * view.scale);
-    // Turned or folded with a field in focus, the window's own height stands
-    // in until the page shows taller, as when the keyboard closes.
     if (width !== across) {
       across = width;
-      full = typing ? win.outerHeight || height : height;
-    } else full = typing ? Math.max(full, height) : height;
+      full = typing ? 0 : height;
+    } else if (!typing) full = height;
+    else if (full) full = Math.max(full, height);
+    // Turned or folded with a field in focus, the full height is unknown;
+    // the window's own stands in once iOS, which turns it late, has turned it.
+    if (typing && !full && Math.abs(win.outerWidth - width) <= 1) full = win.outerHeight;
     const open = typing && height < full * KEYBOARD;
     if (root.hasAttribute("data-phone-keyboard") !== open) {
       root.toggleAttribute("data-phone-keyboard", open);
@@ -126,12 +128,14 @@ function startKeyboardMark(doc: Document, win: Window): () => void {
   };
   view.addEventListener("resize", sync);
   view.addEventListener("scroll", sync);
+  win.addEventListener("resize", sync);
   doc.addEventListener("focusin", sync);
   doc.addEventListener("focusout", left);
   sync();
   return () => {
     view.removeEventListener("resize", sync);
     view.removeEventListener("scroll", sync);
+    win.removeEventListener("resize", sync);
     doc.removeEventListener("focusin", sync);
     doc.removeEventListener("focusout", left);
     window.clearTimeout(landing);
