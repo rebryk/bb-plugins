@@ -103,6 +103,7 @@ function startTask(
   turn: Turn,
   bot: Bot,
   bots: Credentials,
+  autoForward: boolean,
   tickets: Tickets,
   onEnd: (reply?: string) => void,
   chat?: ReturnType<typeof mirror>,
@@ -266,11 +267,11 @@ function startTask(
           `[${e.number}] ${e.kind}${e.title ? " · " + e.title : ""}\n${e.text}`,
       ),
     ].join("\n\n");
+    // BB sets escalation to "deny" for agent turns, including plain relays.
     if (
       sources.length ||
-      relayed ||
-      turn.options.permissionEscalation !== "ask" ||
-      turn.options.permissionMode !== "accept-edits"
+      turn.options.permissionMode !== "accept-edits" ||
+      (relayed ? !autoForward : turn.options.permissionEscalation !== "ask")
     ) {
       if (
         !(await confirm(
@@ -432,6 +433,13 @@ export default async function plugin(bb: BbPluginApi) {
         "Optional Cursor API key for adding bots from BB. Otherwise BB uses the single account in Grok Bot chats. Use a personal BB server only.",
       experimental_schema: accountKey,
     },
+    autoForward: {
+      type: "boolean",
+      default: false,
+      label: "Automatically forward agent messages",
+      description:
+        "Send plain text from other BB threads to Grok bots without asking. Thread excerpts and memory summaries still need approval.",
+    },
     toolsThread: {
       type: "string",
       label: "BB project tools for Grok",
@@ -505,6 +513,7 @@ export default async function plugin(bb: BbPluginApi) {
   }
   const initial = await settings.get();
   let bots = configuredBots(initial);
+  let autoForward = initial.autoForward;
   const { kv } = bb.storage;
   const bindings = async () =>
     (await kv.get<Record<string, string>>("threads")) ?? {};
@@ -660,7 +669,7 @@ export default async function plugin(bb: BbPluginApi) {
         return {
           action: "reject",
           message:
-            "Only user messages and individually reviewed agent messages can go to Grok Bot.",
+            "Only user messages and messages from another BB thread can go to Grok Bot.",
         };
       const bot = bots.find((b) => b.model === requestedExecution.model);
       if (!bot || thread.visibility !== "visible")
@@ -749,8 +758,10 @@ export default async function plugin(bb: BbPluginApi) {
     // key and permissions, is unchanged. Use the actual settings event.
     const previous = bots;
     bots = configuredBots(next);
+    autoForward = next.autoForward;
     const append =
       bots.length > previous.length &&
+      next.autoForward === prev?.autoForward &&
       next.toolsThread === prev?.toolsThread &&
       next.bots === prev?.bots &&
       next.accountKey === prev?.accountKey &&
@@ -873,6 +884,7 @@ export default async function plugin(bb: BbPluginApi) {
             turn,
             bot,
             credentials,
+            autoForward,
             tickets,
             (reply) => {
               active.delete(threadId);

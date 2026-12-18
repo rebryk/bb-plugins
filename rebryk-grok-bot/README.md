@@ -111,10 +111,14 @@ the JSON out of chats and logs.
 ## Share selected context
 
 - BB sends the visible text, up to 8,000 characters. It omits environment
-  variables, files, hidden instructions and BB's dynamic tools. BB asks
-  before forwarding another agent's message. The plugin checks for common
-  credential patterns and hides suspicious replies. It cannot detect all
-  secrets. Keep them out of both chats.
+  variables, files, hidden instructions and BB's dynamic tools. The plugin
+  checks for common credential patterns and hides suspicious replies. It
+  cannot detect all secrets. Keep them out of both chats.
+- By default, BB asks before forwarding a message from another agent.
+  Turn on **Automatically forward agent messages** in Grok Bot settings
+  to send plain text from other BB threads to any configured chat or
+  routine without a preview. Only enable this if you trust those agents.
+  Thread excerpts and memory summaries still require approval.
 - Select a visible, unarchived thread with `@` or paste `@thread:thr_ID` for
   its latest output. Use `@thread:thr_ID#msg=42` for one message. Both methods
   work across projects. The plugin flags other projects in the preview and

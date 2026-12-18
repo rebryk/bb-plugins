@@ -3,6 +3,12 @@
 Newest version first. [Releases](../README.md#releases) explains when a change
 gets a new version. Each version is tagged `rebryk-grok-bot/v<version>`.
 
+## 0.1.1 (2026-12-17)
+
+- Turn on **Automatically forward agent messages** to send plain text from
+  other BB threads to Grok without a prompt. Excerpts and memory summaries
+  still need approval.
+
 ## 0.1.0 (2026-12-12)
 
 - First release. Connect an existing bot from the Grok Bot tab or the
