@@ -7,9 +7,10 @@ Superhuman-style speed for BB:
   keyboard layout.
 - **Universal Search.** Find commands, threads, and snoozed threads using both
   the typed query and its English/Russian keyboard equivalent.
-- **Snooze.** Hide a thread until a time you pick, or **Someday** with no time,
-  from the moon in its header or any thread menu; it comes back sooner when its
-  agent needs you. **Show snoozed threads** lists them.
+- **Snooze.** Tap the moon in a thread's header to hide the thread until
+  tomorrow at 9:00, or hold it, or right-click, to pick a time or **Someday**
+  with no time; it comes back sooner when its agent needs you. **Show snoozed
+  threads** lists them.
 - **Archive Button.** Archive a thread from its header, next to Snooze.
 - **Search Actions.** Thread search lists archived threads too, and **⌘↵**
   unsnoozes a snoozed thread or unarchives an archived one instead of opening
@@ -73,8 +74,10 @@ While an agent's question has its Other… field open, the words go into that
 field instead. A long press shows the box for typing, and it stays until another
 long press hides it, after a reload too. Files you attach wait in the box, shown
 or not, and go with the next voice message. While the box holds something, Send
-stands above the microphone and sends it without one. The home page's strip ends
-with the same buttons, for a new thread. New thread moves to the thread's menu.
+stands above the microphone and sends it without one. The strip's buttons leave
+the keyboard up, so Send sends on the first tap while you type, and a long press
+on one does what it does on BB's own button. The home page's strip ends with the
+same buttons, for a new thread. New thread moves to the thread's menu.
 The right panel's tabs stay a row, a glass bar at its foot, and the strip holds
 Hide right panel and New tab. The thread list's footer, with the plan limits,
 and another page's bar, such as the path in Settings, float at the bottom as

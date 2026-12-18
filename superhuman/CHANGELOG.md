@@ -3,6 +3,16 @@
 Newest version first. [Releases](../README.md#releases) explains when a change
 gets a new version. Each version is tagged `superhuman/v<version>`.
 
+## 0.1.36 (2026-12-18)
+
+- A tap on Snooze's moon in a thread's header hides the thread until tomorrow
+  at 9:00, with Undo in the toast, and a tap on a snoozed thread's moon wakes
+  it. A long press or a right click opens the picker of times, as a click did.
+- On a near-square touch screen, Send in the strip sends on the first tap while
+  the keyboard is open, and the keyboard stays up. It used to close the
+  keyboard first and send nothing. The strip's buttons act on release and leave
+  the keyboard up, and a long press on one does what it does on BB's own button.
+
 ## 0.1.35 (2026-12-17)
 
 - On a near-square touch screen, such as an iPhone Duo's in any pose or a

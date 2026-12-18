@@ -32,6 +32,7 @@ import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { useIsCompactViewport } from "../components/ui/hooks/use-compact-viewport";
 import { Icon } from "../components/ui/icon";
 import { usePortalScopeProps } from "../lib/portal-scope";
+import { usePress } from "../lib/press";
 import { cn } from "../lib/utils";
 import { useSearchAdapter } from "../universal-search/app";
 import { layoutFilter } from "../universal-search/layout";
@@ -46,6 +47,7 @@ import {
   lastUsed,
   parse,
   presets,
+  tomorrow,
   type Choice,
 } from "./time";
 
@@ -500,24 +502,19 @@ function PaletteDialog(props: {
   );
 }
 
-function SnoozeDialogs() {
-  const { dialog, open } = useDialogState();
-  const { rpc, snoozes, last } = useSnoozes();
+/**
+ * Snoozes a thread, moves on to the next one if it was open, and offers Undo.
+ * Null `choice` keeps Last used as it was.
+ */
+function useSnooze() {
+  const rpc = useRpc<typeof rpcContract>();
   const context = useBbContext();
   const navigate = useBbNavigate();
-  const on = useSnoozeOn();
-  const anchor = useSnoozedSearch(rpc, on, snoozes);
-  useEffect(() => {
-    snoozeOn = on;
-    if (!on && open) closeDialog();
-  }, [on, open]);
-
-  async function snooze(
+  return async function snooze(
     threadId: string,
     until: number | null,
     choice: Choice | null,
   ) {
-    closeDialog();
     const wasOpen = context.threadId === threadId;
     // Read the order before the thread leaves the sidebar.
     const order = wasOpen ? sidebarThreadIds() : [];
@@ -556,7 +553,20 @@ function SnoozeDialogs() {
     } catch (error) {
       showError("Could not snooze the thread", error);
     }
-  }
+  };
+}
+
+function SnoozeDialogs() {
+  const { dialog, open } = useDialogState();
+  const { rpc, snoozes, last } = useSnoozes();
+  const navigate = useBbNavigate();
+  const snooze = useSnooze();
+  const on = useSnoozeOn();
+  const anchor = useSnoozedSearch(rpc, on, snoozes);
+  useEffect(() => {
+    snoozeOn = on;
+    if (!on && open) closeDialog();
+  }, [on, open]);
 
   return (
     <>
@@ -566,9 +576,10 @@ function SnoozeDialogs() {
           <Picker
             snoozed={snoozes.some((row) => row.threadId === dialog.threadId)}
             last={last}
-            onSnooze={(until, choice) =>
-              void snooze(dialog.threadId, until, choice)
-            }
+            onSnooze={(until, choice) => {
+              closeDialog();
+              void snooze(dialog.threadId, until, choice);
+            }}
             onUnsnooze={() => {
               closeDialog();
               unsnooze(rpc, dialog.threadId);
@@ -590,22 +601,35 @@ function SnoozeDialogs() {
   );
 }
 
+/**
+ * A tap snoozes the thread until tomorrow at 9:00, or wakes a snoozed one; a
+ * hold or a right click opens the picker, as a long press opens a menu on
+ * iOS.
+ */
 function MoonButton({ threadId }: PluginThreadHeaderActionProps) {
-  const { snoozes } = useSnoozes();
+  const { rpc, snoozes } = useSnoozes();
+  const snooze = useSnooze();
   const on = useSnoozeOn();
-  if (!on) return null;
   const row = snoozes.find((row) => row.threadId === threadId);
+  const press = usePress(
+    () => {
+      if (row === undefined) void snooze(threadId, tomorrow(Date.now()), null);
+      else unsnooze(rpc, threadId);
+    },
+    () => openDialog({ kind: "snooze", threadId }),
+  );
+  if (!on) return null;
   const label =
     row === undefined
-      ? "Snooze thread"
+      ? "Snooze until tomorrow"
       : `Snoozed until ${fmtUntil(row.until, Date.now())}`;
   return (
     <button
       type="button"
       aria-label={label}
-      title={label}
-      onClick={() => openDialog({ kind: "snooze", threadId })}
-      className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-[color:var(--subtle-foreground)] transition-colors duration-150 hover:bg-[var(--state-hover)] hover:text-muted-foreground hover:duration-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:size-9"
+      title={`${label}; hold for other times`}
+      {...press}
+      className="inline-flex size-7 cursor-pointer select-none items-center justify-center rounded-md text-[color:var(--subtle-foreground)] transition-colors duration-150 [-webkit-touch-callout:none] hover:bg-[var(--state-hover)] hover:text-muted-foreground hover:duration-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:size-9"
     >
       <Icon
         name={row === undefined ? MOON : MOON_FILLED}

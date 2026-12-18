@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { tap } from "../haptics/drawers";
+import { usePress } from "../lib/press";
 import { useColumn } from "./new-thread";
 import { AttachButton, useComposeMark, VoiceButton } from "./voice";
 
@@ -131,7 +132,19 @@ function press(item: Stand) {
   source.click();
 }
 
+/** Holds the button a stand-in stands for, as a right click on it does, such as Snooze's times. */
+function hold(item: Stand) {
+  document
+    .querySelector(item.selector)
+    ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+}
+
 function Button({ item }: { item: Stand }) {
+  // The message box keeps the keyboard while Send or Attach files is pressed.
+  const handlers = usePress(
+    () => press(item),
+    () => hold(item),
+  );
   return (
     <button
       type="button"
@@ -139,7 +152,7 @@ function Button({ item }: { item: Stand }) {
       title={item.label}
       aria-pressed={item.pressed || undefined}
       disabled={item.disabled}
-      onClick={() => press(item)}
+      {...handlers}
       dangerouslySetInnerHTML={{ __html: item.html }}
     />
   );
