@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { tap } from "../haptics/drawers";
 import { useColumn } from "./new-thread";
-import { AttachButton, VoiceButton } from "./voice";
+import { AttachButton, useComposeMark, VoiceButton } from "./voice";
 
 /**
  * What the strip shows for one surface: a stand-in for each of the
@@ -171,11 +171,14 @@ function useModel(on: boolean) {
       const messages = document.querySelector("[data-thread-window] [data-page-scroll-viewport]");
       const composer = messages?.querySelector("[data-app-composer]");
       const strip = document.querySelector("[data-phone-strip]");
-      // The message box counts, for its Send and Stop run, but not the text typed in it.
-      const quiet = (node: Node) =>
-        strip?.contains(node) ||
-        (messages?.contains(node) && (!composer?.contains(node) || !!(node as Element).closest?.('[contenteditable="true"]')));
-      if (records.every((r) => quiet(r.target))) return;
+      // The message box counts, for its Send and Stop run, and so does
+      // putting a new one in, but not the text typed in it.
+      const quiet = ({ target }: MutationRecord) =>
+        !!strip?.contains(target) ||
+        (!!messages?.contains(target) &&
+          !(composer && target.contains(composer)) &&
+          (!composer?.contains(target) || !!(target as Element).closest?.('[contenteditable="true"]')));
+      if (records.every(quiet)) return;
       frame = requestAnimationFrame(update);
     });
     observer.observe(document.body, {
@@ -318,6 +321,7 @@ export function Strip() {
   const model = useModel(on);
   const ref = useRef<HTMLDivElement>(null);
   useSlide(ref, on && !!model);
+  useComposeMark(on);
   if (!model) return null;
   const { base, list, panel } = model;
   return (

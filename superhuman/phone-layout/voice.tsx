@@ -49,6 +49,15 @@ function pane() {
   return thread?.parentElement ?? document.querySelector<HTMLElement>('[data-testid="root-compose-compact-home"]');
 }
 
+/** Keeps the mark on <html> as the last long press left it, while the strip shows. */
+export function useComposeMark(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    document.documentElement.toggleAttribute(COMPOSE, typingMode);
+    return () => document.documentElement.removeAttribute(COMPOSE);
+  }, [on]);
+}
+
 /** Opens BB's file picker for the message box in view. */
 export function AttachButton() {
   return (
@@ -100,7 +109,6 @@ export function VoiceButton() {
   useEffect(() => {
     // The microphone follows BB's recording, which can start late, as after
     // the microphone's permission, and end anywhere: sent, failed, cancelled.
-    // The mark follows the page in view, which BB may render anew.
     const follow = window.setInterval(() => {
       // A field that closes, as when Other… is deselected, takes its recording along.
       if (recordingIn.current && !recordingIn.current.isConnected) {
@@ -140,10 +148,6 @@ export function VoiceButton() {
     };
   }, []);
 
-  useEffect(() => {
-    document.documentElement.toggleAttribute(COMPOSE, typing);
-    return () => document.documentElement.removeAttribute(COMPOSE);
-  }, [typing]);
 
   /** Puts the caret in the box, as soon as BB shows it. */
   function focusBox(frames = 30) {

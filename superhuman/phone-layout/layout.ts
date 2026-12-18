@@ -110,7 +110,11 @@ function startKeyboardMark(doc: Document, win: Window): () => void {
     root.style.setProperty("--phone-layout-keyboard-inset", `${Math.round(covered)}px`);
   };
   // Read once focus has landed: moving from field to field keeps the keyboard.
-  const left = () => window.setTimeout(sync);
+  let landing = 0;
+  const left = () => {
+    window.clearTimeout(landing);
+    landing = window.setTimeout(sync);
+  };
   view.addEventListener("resize", sync);
   view.addEventListener("scroll", sync);
   doc.addEventListener("focusin", sync);
@@ -121,6 +125,7 @@ function startKeyboardMark(doc: Document, win: Window): () => void {
     view.removeEventListener("scroll", sync);
     doc.removeEventListener("focusin", sync);
     doc.removeEventListener("focusout", left);
+    window.clearTimeout(landing);
     root.removeAttribute("data-phone-keyboard");
     root.style.removeProperty("--phone-layout-keyboard-inset");
   };
