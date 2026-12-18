@@ -183,6 +183,13 @@ it("marks the page while a field has the keyboard open, as on Android", async ()
       view.dispatchEvent(new Event("resize"));
       expect(open()).toBe(shown);
     }
+    // Where the keyboard leaves the page whole, as on iOS, the page's own
+    // height counts at once.
+    Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: 600 });
+    Object.assign(view, { height: 300, width: 300 });
+    view.dispatchEvent(new Event("resize"));
+    expect(open()).toBe(true);
+    delete (document.documentElement as { clientHeight?: number }).clientHeight;
     message().blur();
     await settle();
     // A file picker takes no keyboard, even when the page shrinks under its sheet.

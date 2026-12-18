@@ -21,12 +21,15 @@ const HEADER = 'header > [data-testid="app-page-header-content-row"]';
 const LEFT_OUT = /^(Close pane|Scroll to top|Open folder in|Choose another app|New thread)/;
 // The page's message box: a thread's follow-up one, not a sent or queued
 // message's editor beside it, or the home page's.
-const BOX = ':is([data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"]) form[data-promptbox]';
+const THREAD_BOX = "[data-thread-window] [data-follow-up-composer-anchor] form[data-promptbox]";
+const HOME_BOX = '[data-testid="root-compose-compact-home"] form[data-promptbox]';
 // BB's Send in the box while it holds something to send, not while it
 // records, nor its Stop run or the microphone BB puts there when it's empty.
-const SEND = `${BOX}:not([data-promptbox-voice-active]) button[data-promptbox-submit-action]:enabled:not([aria-label="Stop run"], [aria-label="Start voice input"])`;
+const send = (box: string) =>
+  `${box}:not([data-promptbox-voice-active]) button[data-promptbox-submit-action]:enabled:not([aria-label="Stop run"], [aria-label="Start voice input"])`;
 // While the box records, its Cancel stands in for Attach files.
-const CANCEL = `${BOX}[data-promptbox-voice-active] button:is([aria-label="Cancel recording"], [aria-label="Cancel transcription"])`;
+const cancel = (box: string) =>
+  `${box}[data-promptbox-voice-active] button:is([aria-label="Cancel recording"], [aria-label="Cancel transcription"])`;
 // The counts of running servers and shared ports, which a phone leaves out.
 const RUNNING = '[role="group"][aria-label="Running and shared"]';
 
@@ -65,19 +68,24 @@ function readBase(): Layer | null {
       .filter((label, i, all) => !LEFT_OUT.test(label) && all.indexOf(label) === i)
       .sort((a, b) => Number(a === "Thread actions") - Number(b === "Thread actions"));
     // While the agent works, its Stop run, from the message box, which hides.
-    const stop = stand(`${scope}[data-thread-window] ${BOX} button[aria-label="Stop run"]`);
+    const box = scope + THREAD_BOX;
+    const stop = stand(`${box} button[aria-label="Stop run"]`);
     // Upside down, so the thread's menu tops the capsule and Stop run sits by the microphone.
     const capsule = present([stop, ...labels.map((label) => stand(labelled(header, label)))]).reverse();
-    const cancel = stand(`${scope}[data-thread-window] ${CANCEL}`) ?? undefined;
-    const send = stand(`${scope}[data-thread-window] ${SEND}`) ?? undefined;
-    return { top: trigger, capsule, cancel, send, voice: true };
+    return {
+      top: trigger,
+      capsule,
+      cancel: stand(cancel(box)) ?? undefined,
+      send: stand(send(box)) ?? undefined,
+      voice: true,
+    };
   }
   if (document.querySelector('[data-testid="root-compose-compact-home"]'))
     return {
       top: trigger,
       capsule: present([stand('[data-pane-content] > div.fixed > button[aria-label*="right panel"]')]),
-      cancel: stand(`[data-testid="root-compose-compact-home"] ${CANCEL}`) ?? undefined,
-      send: stand(`[data-testid="root-compose-compact-home"] ${SEND}`) ?? undefined,
+      cancel: stand(cancel(HOME_BOX)) ?? undefined,
+      send: stand(send(HOME_BOX)) ?? undefined,
       voice: true,
     };
   // Any other page still opens the thread list from the strip.
