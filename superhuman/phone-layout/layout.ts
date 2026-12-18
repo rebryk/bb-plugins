@@ -31,6 +31,21 @@ export function startPhoneLayout(doc: Document): () => void {
   const touch = win.matchMedia("(pointer: coarse)");
   const meta = doc.querySelector<HTMLMetaElement>('meta[name="viewport"]');
   const view = win.visualViewport;
+  const directive = (name: string) => meta?.content.match(new RegExp(`(?:^|,)\\s*${name}=([^,]+)`))?.[1].trim();
+  // What the page asked for, which it keeps unless it's fitted.
+  const own = { width: directive("width") ?? "device-width", scale: directive("initial-scale") ?? "1.0" };
+  const ownLimit = directive("maximum-scale");
+  // Only these change, so the zoom lock's other limits stay. It holds the
+  // limit to the scale, and so does a fitted page.
+  const setViewport = (width: string, scale: string, limit = scale) => {
+    if (!meta) return;
+    const content = meta.content
+      .replace(/(^|,\s*)width=[^,]+/, `$1width=${width}`)
+      .replace(/initial-scale=[^,]+/, `initial-scale=${scale}`)
+      .replace(/maximum-scale=[^,]+/, `maximum-scale=${limit}`);
+    if (content !== meta.content) meta.content = content;
+  };
+  const unfit = () => setViewport(own.width, own.scale, ownLimit ?? own.scale);
   const sync = () => {
     // The window's sides, not the screen's: an open iPhone Duo reports its
     // outer screen's. iOS updates them late as the phone turns, which leaves
@@ -40,14 +55,9 @@ export function startPhoneLayout(doc: Document): () => void {
     const square = touch.matches && Math.min(width, height) / Math.max(width, height) >= NEAR_SQUARE;
     const across = Math.round(view ? view.width * view.scale : width);
     const fit = square && across >= 768 && across <= FIT_UP_TO;
-    const scale = fit ? (across / PHONE_WIDTH).toFixed(4) : "1.0";
-    if (meta) {
-      // Only these change, so the zoom lock's other limits stay.
-      let content = meta.content.replace(/(^|,\s*)width=[^,]+/, `$1width=${fit ? PHONE_WIDTH : "device-width"}`);
-      content = content.replace(/initial-scale=[^,]+/, `initial-scale=${scale}`);
-      content = content.replace(/maximum-scale=[^,]+/, `maximum-scale=${scale}`);
-      if (content !== meta.content) meta.content = content;
-    }
+    const scale = fit ? (across / PHONE_WIDTH).toFixed(4) : "1";
+    if (fit) setViewport(String(PHONE_WIDTH), scale);
+    else unfit();
     // app.css keeps the strip at the status bar's size, whatever the page's scale.
     root.style.setProperty("--phone-layout-zoom", scale);
     root.toggleAttribute("data-phone-layout", phone.matches);
@@ -67,10 +77,7 @@ export function startPhoneLayout(doc: Document): () => void {
     win.removeEventListener("resize", sync);
     view?.removeEventListener("resize", sync);
     root.style.removeProperty("--phone-layout-zoom");
-    if (meta)
-      meta.content = meta.content
-        .replace(/(^|,\s*)width=[^,]+/, "$1width=device-width")
-        .replace(/initial-scale=[^,]+/, "initial-scale=1.0");
+    unfit();
     stopKeyboard();
     root.removeAttribute("data-phone-layout");
     root.removeAttribute(COLUMN);
@@ -95,10 +102,12 @@ function startKeyboardMark(doc: Document, win: Window): () => void {
     const typing = !!doc.activeElement?.matches(TYPING);
     const height = view.height * view.scale;
     const width = Math.round(view.width * view.scale);
+    // Turned or folded with a field in focus, the window's own height stands
+    // in until the page shows taller, as when the keyboard closes.
     if (width !== across) {
       across = width;
-      full = typing ? 0 : height;
-    } else if (!typing) full = height;
+      full = typing ? win.outerHeight || height : height;
+    } else full = typing ? Math.max(full, height) : height;
     const open = typing && height < full * KEYBOARD;
     if (root.hasAttribute("data-phone-keyboard") !== open) {
       root.toggleAttribute("data-phone-keyboard", open);

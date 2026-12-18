@@ -153,13 +153,20 @@ it("marks the page while a field has the keyboard open, as on Android", async ()
     message().blur();
     await settle();
     expect(open()).toBe(false);
-    // Folding the phone shortens the page without a keyboard.
+    // Folding the phone shortens the page without a keyboard; the keyboard
+    // still counts after it, shown, hidden and shown with the focus kept.
     view.height = 800;
     view.dispatchEvent(new Event("resize"));
     message().focus();
+    Object.defineProperty(window, "outerHeight", { configurable: true, value: 560 });
     Object.assign(view, { height: 560, width: 280 });
     view.dispatchEvent(new Event("resize"));
     expect(open()).toBe(false);
+    for (const [height, shown] of [[300, true], [560, false], [300, true]] as const) {
+      view.height = height;
+      view.dispatchEvent(new Event("resize"));
+      expect(open()).toBe(shown);
+    }
     message().blur();
     await settle();
     // A file picker takes no keyboard, even when the page shrinks under its sheet.
@@ -174,6 +181,29 @@ it("marks the page while a field has the keyboard open, as on Android", async ()
   } finally {
     stop();
     vi.unstubAllGlobals();
+    delete (window as { outerHeight?: number }).outerHeight;
   }
   expect(open()).toBe(false);
+});
+
+it("fits an open foldable on its side and gives the page its viewport back", () => {
+  const viewport = "width=device-width, initial-scale=1.0, viewport-fit=cover";
+  document.head.innerHTML = `<meta name="viewport" content="${viewport}">`;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')!;
+  vi.stubGlobal("visualViewport", Object.assign(new EventTarget(), { width: 951, height: 669, scale: 1 }));
+  Object.defineProperties(window, {
+    outerWidth: { configurable: true, value: 951 },
+    outerHeight: { configurable: true, value: 669 },
+  });
+  const stop = startPhoneLayout(document);
+  try {
+    expect(meta.content).toBe("width=767, initial-scale=1.2399, viewport-fit=cover");
+  } finally {
+    stop();
+    vi.unstubAllGlobals();
+    delete (window as { outerWidth?: number }).outerWidth;
+    delete (window as { outerHeight?: number }).outerHeight;
+  }
+  expect(meta.content).toBe(viewport);
+  document.head.replaceChildren();
 });

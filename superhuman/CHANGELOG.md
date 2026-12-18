@@ -11,12 +11,13 @@ gets a new version. Each version is tagged `superhuman/v<version>`.
   strip stays put while the thread list or the right panel slides over the page,
   and its buttons change as far as the slide has gone. Pages take the whole
   screen, top included. A thread's strip and the home page's end with a
-  microphone: a tap starts a voice message, another tap sends it, and a long
-  press shows the message box for typing, or hides it, until the next one. While
-  an agent's question has its Other… field open, a voice message goes into that
-  field. Attach files sits above the microphone, and while the box holds text or
-  files, Send stands between them. Stop run joins the thread's buttons, and New
-  thread moves to the thread's menu.
+  microphone: a tap starts a voice message, another tap sends it, Cancel stands
+  in for Attach files meanwhile, and a long press shows the message box for
+  typing, or hides it, until the next one. While an agent's question has its
+  Other… field open, a voice message goes into that field. Attach files sits
+  above the microphone, and while the box holds text or files, Send stands
+  between them. On a short screen the capsule scrolls. Stop run joins the
+  thread's buttons, and New thread moves to the thread's menu.
 - The right panel's tabs, the thread list's footer, with the plan limits, and
   another page's bar, such as the path in Settings, float at the foot as glass
   bars. An open foldable on its side keeps the phone layout, a little larger.

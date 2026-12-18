@@ -8,8 +8,8 @@ import { AttachButton, useComposeMark, VoiceButton } from "./voice";
  * surface's own buttons. A stand-in shows its button's icon and state, and
  * taps the button, which app.css hides where it was.
  */
-type Stand = { selector: string; label: string; html: string; pressed: boolean; disabled: boolean; menu: boolean };
-type Layer = { top?: Stand; capsule: Stand[]; send?: Stand; bottom?: Stand; voice?: boolean };
+type Stand = { selector: string; label: string; html: string; pressed: boolean; disabled: boolean };
+type Layer = { top?: Stand; capsule: Stand[]; cancel?: Stand; send?: Stand; bottom?: Stand; voice?: boolean };
 // The page underneath, a thread or the home page, and what can slide over it.
 type Layers = { base: Layer | null; list: Layer | null; panel: Layer | null };
 type Model = Layers & { key: string };
@@ -19,11 +19,13 @@ const CHROME = '[data-testid="thread-secondary-panel-top-chrome"]';
 const HEADER = 'header > [data-testid="app-page-header-content-row"]';
 // A thread's header buttons that have no place in the strip.
 const LEFT_OUT = /^(Close pane|Scroll to top|Open folder in|Choose another app|New thread)/;
-// BB's Send in a message box while it holds something to send, not while it
+// The page's message box, not a sent message's editor.
+const BOX = "[data-app-composer] form[data-promptbox]";
+// BB's Send in the box while it holds something to send, not while it
 // records, nor its Stop run or the microphone BB puts there when it's empty.
-const SEND =
-  'form[data-promptbox]:not([data-promptbox-voice-active]) button[data-promptbox-submit-action]:enabled:not([aria-label="Stop run"], [aria-label="Start voice input"])';
-const WIDE = "(width >= 48rem)";
+const SEND = `${BOX}:not([data-promptbox-voice-active]) button[data-promptbox-submit-action]:enabled:not([aria-label="Stop run"], [aria-label="Start voice input"])`;
+// While the box records, its Cancel stands in for Attach files.
+const CANCEL = `${BOX}[data-promptbox-voice-active] button[aria-label="Cancel recording"]`;
 // The counts of running servers and shared ports, which a phone leaves out.
 const RUNNING = '[role="group"][aria-label="Running and shared"]';
 
@@ -44,7 +46,6 @@ function stand(selector: string): Stand | null {
     html: source.innerHTML + badges,
     pressed: source.getAttribute("aria-pressed") === "true" || source.getAttribute("aria-current") === "page",
     disabled: source.matches(":disabled") || source.getAttribute("aria-disabled") === "true",
-    menu: source.getAttribute("aria-haspopup") === "menu",
   };
 }
 
@@ -63,16 +64,18 @@ function readBase(): Layer | null {
       .filter((label, i, all) => !LEFT_OUT.test(label) && all.indexOf(label) === i)
       .sort((a, b) => Number(a === "Thread actions") - Number(b === "Thread actions"));
     // While the agent works, its Stop run, from the message box, which hides.
-    const stop = stand(`${scope}[data-thread-window] form[data-promptbox] button[aria-label="Stop run"]`);
+    const stop = stand(`${scope}[data-thread-window] ${BOX} button[aria-label="Stop run"]`);
     // Upside down, so the thread's menu tops the capsule and Stop run sits by the microphone.
     const capsule = present([stop, ...labels.map((label) => stand(labelled(header, label)))]).reverse();
+    const cancel = stand(`${scope}[data-thread-window] ${CANCEL}`) ?? undefined;
     const send = stand(`${scope}[data-thread-window] ${SEND}`) ?? undefined;
-    return { top: trigger, capsule, send, voice: true };
+    return { top: trigger, capsule, cancel, send, voice: true };
   }
   if (document.querySelector('[data-testid="root-compose-compact-home"]'))
     return {
       top: trigger,
       capsule: present([stand('[data-pane-content] > div.fixed > button[aria-label*="right panel"]')]),
+      cancel: stand(`[data-testid="root-compose-compact-home"] ${CANCEL}`) ?? undefined,
       send: stand(`[data-testid="root-compose-compact-home"] ${SEND}`) ?? undefined,
       voice: true,
     };
@@ -107,32 +110,16 @@ function read(): Model {
   const layers = { base: readBase(), list: readList(), panel: readPanel() };
   const flat = (layer: Layer | null) =>
     layer &&
-    [layer.voice, ...[layer.top, ...layer.capsule, layer.send, layer.bottom].map((s) => s && [s.selector, s.pressed, s.disabled, s.html])];
+    [layer.voice, ...[layer.top, ...layer.capsule, layer.cancel, layer.send, layer.bottom].map((s) => s && [s.selector, s.pressed, s.disabled, s.html])];
   return { ...layers, key: JSON.stringify([location.pathname, ...Object.values(layers).map(flat)]) };
 }
 
-/** Taps the button a stand-in stands for. */
-function press(item: Stand, from: HTMLElement) {
+/** Taps the button a stand-in stands for; on a phone BB opens a menu as a sheet. */
+function press(item: Stand) {
   const source = document.querySelector<HTMLElement>(item.selector);
   if (!source) return;
   tap(window);
-  // On a phone BB opens a menu as a sheet on a tap. Wider, it drops the menu
-  // from its button on a press, so the hidden button first moves under the
-  // stand-in.
-  if (!item.menu || !window.matchMedia(WIDE).matches) return source.click();
-  const to = from.getBoundingClientRect();
-  const place = (top: number, left: number) => {
-    for (const [name, value] of Object.entries({ top, left, width: to.width, height: to.height }))
-      source.style.setProperty(name, `${value}px`, "important");
-  };
-  source.style.setProperty("position", "fixed", "important");
-  place(to.top, to.left);
-  // BB's size containers hold fixed boxes too; whatever holds this one, it lands on the stand-in.
-  const at = source.getBoundingClientRect();
-  place(2 * to.top - at.top, 2 * to.left - at.left);
-  source.dispatchEvent(
-    new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse", isPrimary: true }),
-  );
+  source.click();
 }
 
 function Button({ item }: { item: Stand }) {
@@ -143,7 +130,7 @@ function Button({ item }: { item: Stand }) {
       title={item.label}
       aria-pressed={item.pressed || undefined}
       disabled={item.disabled}
-      onClick={(event) => press(item, event.currentTarget)}
+      onClick={() => press(item)}
       dangerouslySetInnerHTML={{ __html: item.html }}
     />
   );
@@ -292,7 +279,7 @@ function Slot({ kind, layers }: { kind: "top" | "capsule" | "attach" | "send" | 
             ) : kind === "capsule" ? (
               layer.capsule.map((item) => <Button key={item.label} item={item} />)
             ) : kind === "attach" ? (
-              layer.voice && <AttachButton />
+              layer.cancel ? <Button item={layer.cancel} /> : layer.voice && <AttachButton />
             ) : kind === "send" ? (
               layer.send && <Button item={layer.send} />
             ) : layer.voice ? (
@@ -311,7 +298,8 @@ function Slot({ kind, layers }: { kind: "top" | "capsule" | "attach" | "send" | 
  * that stays put while the thread list or the right panel slides over the
  * page: a navigation circle on top, a capsule of the surface's buttons, and
  * its main action at the bottom, under Attach files on a thread and the home
- * page, and Send while their message box holds something to send. As the
+ * page, Cancel instead while their message box records, and Send while it
+ * holds something to send. As the
  * list or the panel comes over, under
  * a finger or on its own, the page's buttons fade into its, and the capsule
  * grows or shrinks to them, as far as the slide has gone.

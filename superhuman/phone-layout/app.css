@@ -507,7 +507,8 @@ html[data-phone-layout] {
   }
 
   /* The counts of running servers and shared ports below the home page's box: not on a phone. */
-  [data-bb-plugin]:has(> div > button[aria-label*=" shared on "], > div > button[aria-label$=" running"]) {
+  [data-testid="root-compose-compact-home"]
+    [data-bb-plugin]:has(> div > button[aria-label*=" shared on "], > div > button[aria-label$=" running"]) {
     display: none;
   }
 
@@ -596,10 +597,13 @@ html[data-phone-column] {
      * Read here, as BB sets its room for the home indicator on <body> too,
      * and above the keyboard where it covers the page's foot.
      */
-    bottom: calc(
+    --phone-layout-strip-bottom: calc(
       max(var(--phone-layout-card-inset), var(--bb-safe-area-bottom, env(safe-area-inset-bottom, 0px))) +
         var(--phone-layout-keyboard-inset, 0px)
     );
+    bottom: var(--phone-layout-strip-bottom);
+    /* On a short screen, as a folded phone on its side, the capsule gives way and scrolls. */
+    max-height: calc(100dvh - var(--phone-layout-strip-bottom) - var(--phone-layout-card-inset));
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -684,7 +688,15 @@ html[data-phone-column] {
     pointer-events: none;
   }
 
+  [data-strip-slot="capsule"] {
+    flex-shrink: 1;
+  }
+
   [data-strip-slot="capsule"] [data-layer] {
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
     gap: var(--phone-layout-capsule-padding);
     padding: var(--phone-layout-capsule-padding);
   }
@@ -828,14 +840,19 @@ html[data-phone-column] {
   /*
    * The message box, a thread's or the home page's, shows only while a long
    * press on the strip's microphone has turned it on, which marks <html>,
-   * and stays as it is until the next one. Hidden, it still holds a draft
-   * and files, which go with the next voice message or the strip's Send, and
+   * and stays as it is until the next one, but for a voice message that
+   * failed, so it can be sent again. Hidden, it still holds a draft and
+   * files, which go with the next voice message or the strip's Send, and
    * voice messages record without it. Everything around it stays, such as
-   * an agent's question or a new thread's project. BB's own microphone, Send
-   * and Stop run go: the strip has them.
+   * an agent's question, a new thread's project, or a sent message being
+   * edited. BB's own microphone, Send and Stop run go: the strip has them.
    */
-  &:not([data-phone-compose]) :is([data-thread-window], [data-testid="root-compose-compact-home"]) form[data-promptbox],
+  &:not([data-phone-compose])
+    :is([data-thread-window], [data-testid="root-compose-compact-home"])
+    [data-app-composer]
+    form[data-promptbox]:not(:has([data-promptbox-failed-voice-recordings])),
   :is([data-thread-window], [data-testid="root-compose-compact-home"])
+    [data-app-composer]
     form[data-promptbox]
     :is(:where(button)[aria-label="Start voice input"], [data-promptbox-submit-group]) {
     display: none;
@@ -995,7 +1012,8 @@ html[data-phone-column] {
   /*
    * While the keyboard is up, as layout.ts tells, only the strip's main
    * action, Send and Attach files stay, above it, and the message box shows
-   * BB's Stop run while the agent works.
+   * BB's Stop run while the agent works. A thread's header stays laid out,
+   * unseen, as the strip reads its buttons there.
    */
   &[data-phone-keyboard] [data-phone-strip] [data-strip-slot]:is([data-strip-slot="top"], [data-strip-slot="capsule"]) {
     display: none;
@@ -1003,9 +1021,14 @@ html[data-phone-column] {
 
   @container style(--phone-layout-keyboard: 1) {
     :is([data-thread-window], [data-testid="root-compose-compact-home"])
+      [data-app-composer]
       form[data-promptbox]
       [data-promptbox-submit-group]:has(button[aria-label="Stop run"]) {
       display: flex;
+    }
+
+    header:has(> [data-testid="app-page-header-content-row"] > div > [data-thread-header-workflow-actions]) {
+      display: block;
     }
   }
 }

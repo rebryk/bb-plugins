@@ -142,6 +142,8 @@ export function VoiceButton() {
       }
     }, POLL_MS);
     return () => {
+      // A recording the strip started ends with it, as when the layout turns off.
+      if (current.current === "starting" || current.current === "recording") control(CANCEL)?.click();
       window.clearInterval(follow);
       window.clearTimeout(press.current?.timer);
       cancelAnimationFrame(focusFrame.current);
