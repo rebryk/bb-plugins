@@ -13,18 +13,26 @@ html[data-phone-layout] {
   --phone-layout-button-gap: calc(var(--spacing, 0.25rem) * 0.5);
 
   /*
-   * The bars float as cards in the shape of a thread's message box: as far
-   * from the screen's sides, as round, with its border and shadow, and as
-   * tall as the box is while it shows one line. Their buttons take the size
-   * of the box's own, 40px, and sit as far from a card's sides as from its
-   * top and bottom; a title starts where the box's text does. A card keeps
-   * the box's distance from the screen's bottom, or the room for the home
-   * indicator if that is more: BB's app reports that room in
-   * --bb-safe-area-bottom, a browser in env(). A theme that shapes the message
-   * box its own way sets --phone-layout-card-radius and
-   * --phone-layout-card-text-inset to match, as San Francisco does.
+   * The bars float as capsules with the glass shadow of a thread's message
+   * box: as far from the screen's sides, and as tall as the box is while it
+   * shows one line. Their buttons take the size of the box's own, 40px, and sit as far
+   * from a card's sides as from its top and bottom; a title starts where the
+   * box's text does. A card keeps the box's distance from the screen's
+   * bottom, or the room for the home indicator if that is more: BB's app
+   * reports that room in --bb-safe-area-bottom, a browser in env(). A theme
+   * that starts the box's text elsewhere sets --phone-layout-card-text-inset
+   * to match, as San Francisco does.
    */
   --phone-layout-card-height: calc(var(--spacing, 0.25rem) * 12 + 2px);
+  --phone-layout-card-radius: calc(var(--phone-layout-card-height) / 2);
+  --phone-layout-glass: color-mix(in srgb, var(--background) 70%, transparent);
+  --phone-layout-glass-blur: blur(24px) saturate(180%);
+  --phone-layout-glass-icon: color-mix(in srgb, var(--foreground) 78%, transparent);
+  --phone-layout-glass-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--foreground) 5%, transparent),
+    inset 0 0.5px 0 color-mix(in srgb, #fff 40%, transparent),
+    0 4px 16px rgb(0 0 0 / 0.08),
+    0 1px 2px rgb(0 0 0 / 0.06);
   --phone-layout-card-button-size: calc(var(--spacing, 0.25rem) * 10);
   --phone-layout-card-inset: calc(var(--spacing, 0.25rem) * 4);
   --phone-layout-card-bottom: max(
@@ -158,10 +166,10 @@ html[data-phone-layout] {
         position: absolute;
         inset: auto var(--phone-layout-card-inset) 0;
         height: var(--phone-layout-card-height);
-        border: 1px solid var(--border);
-        border-radius: var(--phone-layout-card-radius, calc(var(--radius) + 4px));
+        border: 1px solid transparent;
+        border-radius: var(--phone-layout-card-radius);
         background-color: var(--background);
-        box-shadow: var(--shadow-lift);
+        box-shadow: var(--phone-layout-glass-shadow);
       }
 
       &::after {
@@ -408,10 +416,10 @@ html[data-phone-layout] {
     height: var(--phone-layout-card-height);
     margin: 0 var(--phone-layout-card-inset) var(--phone-layout-card-bottom);
     padding: 0 var(--phone-layout-card-padding);
-    border: 1px solid var(--border);
-    border-radius: var(--phone-layout-card-radius, calc(var(--radius) + 4px));
+    border: 1px solid transparent;
+    border-radius: var(--phone-layout-card-radius);
     background-color: var(--background);
-    box-shadow: var(--shadow-lift);
+    box-shadow: var(--phone-layout-glass-shadow);
   }
 
   :is(
@@ -419,6 +427,36 @@ html[data-phone-layout] {
     [data-testid="secondary-panel-shelf"] aside > * > [data-testid="thread-secondary-panel-top-chrome"]
   ) > [data-testid="app-page-header-content-row"] {
     height: 100%;
+  }
+
+  /*
+   * The message box, a thread's or the home page's, is a glass capsule while
+   * it shows one line and keeps its round ends as it grows. Its buttons are
+   * round, Send and Stop run filled circles, and Send has iOS's up arrow
+   * instead of BB's arrow that turns down and left, in the strip too.
+   */
+  :is([data-app-composer-role="primary"] > [data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
+    form[data-promptbox] {
+    border-color: transparent;
+    border-radius: var(--phone-layout-card-radius);
+    background-color: var(--phone-layout-glass);
+    -webkit-backdrop-filter: var(--phone-layout-glass-blur);
+    backdrop-filter: var(--phone-layout-glass-blur);
+    box-shadow: var(--phone-layout-glass-shadow);
+
+    :is([data-promptbox-action-row], [data-promptbox-voice-controls]) button {
+      border-radius: 999px;
+    }
+  }
+
+  :is([data-promptbox-submit-action], [data-strip-slot="send"] button) > svg[data-icon="CornerDownLeft"] {
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 7-7 7 7M12 19V5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+
+    > * {
+      visibility: hidden;
+    }
   }
 
   /* The panel's card keeps clear of what ends above it, such as BB's row of terminal keys. */
@@ -558,14 +596,6 @@ html[data-phone-column] {
   --phone-layout-capsule-padding: calc(2px / var(--phone-layout-zoom, 1));
   --phone-layout-group-gap: calc(var(--spacing, 0.25rem) * 3 / var(--phone-layout-zoom, 1));
   --phone-layout-icon: calc(var(--spacing, 0.25rem) * 6 / var(--phone-layout-zoom, 1));
-  --phone-layout-glass: color-mix(in srgb, var(--background) 70%, transparent);
-  --phone-layout-glass-blur: blur(24px) saturate(180%);
-  --phone-layout-glass-icon: color-mix(in srgb, var(--foreground) 78%, transparent);
-  --phone-layout-glass-shadow:
-    0 0 0 0.5px color-mix(in srgb, var(--foreground) 5%, transparent),
-    inset 0 0.5px 0 color-mix(in srgb, #fff 40%, transparent),
-    0 4px 16px rgb(0 0 0 / 0.08),
-    0 1px 2px rgb(0 0 0 / 0.06);
 
   /* ---------- The strip ---------- */
 
@@ -644,6 +674,17 @@ html[data-phone-column] {
     background-color: var(--foreground);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+
+  /* Stop run, in the capsule, is a filled circle too, around a small square. */
+  [data-phone-strip] button[aria-label="Stop run"] {
+    color: var(--background);
+    background-color: var(--foreground);
+
+    > svg {
+      width: calc(var(--phone-layout-icon) / 2);
+      height: calc(var(--phone-layout-icon) / 2);
+    }
   }
 
   /* The microphone turns red while it records. */

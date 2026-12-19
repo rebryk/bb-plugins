@@ -3,6 +3,13 @@
 Newest version first. [Releases](../README.md#releases) explains when a change
 gets a new version. Each version is tagged `superhuman/v<version>`.
 
+## 0.1.38 (2026-12-19)
+
+- On a phone, the message box and the bars are glass capsules with round ends,
+  as on iOS, in place of rounded rectangles, whatever the palette. The box's
+  buttons are round, Send shows an up arrow in place of BB's return arrow, and
+  in the strip of a near-square screen Stop is a filled circle like Send.
+
 ## 0.1.37 (2026-12-19)
 
 - On a near-square touch screen, a page and the right panel end at the strip's

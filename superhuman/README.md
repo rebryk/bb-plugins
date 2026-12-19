@@ -53,12 +53,14 @@ picker. A snoozed thread keeps its workspace, so it suits a thread you may
 return to: five minutes after the last live thread in a worktree is archived,
 BB removes the worktree with any uncommitted changes.
 
-On a phone, Mobile Layout moves BB's bars into cards at the bottom of the
+On a phone, Mobile Layout moves BB's bars into capsules at the bottom of the
 screen and the sidebar's navigation to its bottom, opens the sidebar and
 the right panel with swipes from the screen's edges, and hides the bars while
 the keyboard is open, leaving a terminal's row of keys above it. A swipe down a
-terminal hides the keyboard. The home page gets a card too, below the message
-box, for the right panel's button and what plugins put below the box.
+terminal hides the keyboard. The home page gets a capsule too, below the
+message box, for the right panel's button and what plugins put below the box.
+The message box is a glass capsule with round buttons, and Send shows an up
+arrow.
 
 On a near-square touch screen, such as a foldable's in any pose or a tablet's,
 Mobile Layout puts the buttons of whatever is in front, a thread, the thread
