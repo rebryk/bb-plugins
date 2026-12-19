@@ -138,9 +138,10 @@ export function VoiceButton() {
         setPhase("idle");
       }
     }, POLL_MS);
+    // A recording goes on when the strip goes, as for a moment while the phone
+    // turns: the strip that comes back picks it up, and BB's box shows its own
+    // controls where the strip doesn't.
     return () => {
-      // A recording the strip started ends with it, as when the layout turns off.
-      if (current.current === "starting" || current.current === "recording") control(CANCEL)?.click();
       window.clearInterval(follow);
       cancelAnimationFrame(focusFrame.current);
     };

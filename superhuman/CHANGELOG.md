@@ -13,6 +13,13 @@ gets a new version. Each version is tagged `superhuman/v<version>`.
 - On a near-square touch screen, a message box that records a voice message
   shows only its waveform, without its own Cancel, Stop, and Send: the strip's
   Cancel and microphone end the recording.
+- On a phone, BB's sheets, such as Snooze's times or a thread's menu, float as
+  round cards as far from the screen's edges as the bars, with round rows.
+- A message box's edge and shadow are no longer cut at the foot of a screen
+  with a home indicator.
+- On a near-square screen, Stop run's square is larger, and Stop run stays in
+  the strip while the keyboard is open, in place of moving into the box.
+- A voice message goes on while the phone turns. It used to be cancelled.
 
 ## 0.1.37 (2026-12-19)
 

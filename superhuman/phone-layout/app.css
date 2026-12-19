@@ -546,6 +546,28 @@ html[data-phone-layout] {
     }
   }
 
+  /*
+   * BB's sheets, such as Snooze's times or a thread's menu, float as cards as
+   * far from the screen's sides and foot as the bars, round all over. The
+   * sheet keeps the room below the card, unseen, so it still slides wholly
+   * out of sight as it closes.
+   */
+  [data-persistent-drawer-content] {
+    inset-inline: var(--phone-layout-card-inset);
+    padding-bottom: calc(var(--phone-layout-card-bottom) + var(--spacing, 0.25rem) * 2);
+    border: 0;
+    clip-path: inset(0 0 var(--phone-layout-card-bottom) round var(--phone-layout-card-radius));
+
+    /* A list's rows, such as Snooze's times, are pills clear of the card's round edge. */
+    [cmdk-list] {
+      padding: calc(var(--spacing, 0.25rem) * 2);
+    }
+
+    [cmdk-item] {
+      border-radius: 999px;
+    }
+  }
+
   /* The counts of running servers and shared ports below the home page's box: not on a phone. */
   [data-testid="root-compose-compact-home"]
     [data-bb-plugin]:has(> div > button[aria-label*=" shared on "], > div > button[aria-label$=" running"]) {
@@ -678,14 +700,14 @@ html[data-phone-column] {
     backdrop-filter: none;
   }
 
-  /* Stop run, in the capsule, is a filled circle too, around a small square. */
+  /* Stop run, in the capsule, is a filled circle too, around a square. */
   [data-phone-strip] button[aria-label="Stop run"] {
     color: var(--background);
     background-color: var(--foreground);
 
     > svg {
-      width: calc(var(--phone-layout-icon) / 2);
-      height: calc(var(--phone-layout-icon) / 2);
+      width: calc(var(--phone-layout-icon) * 2 / 3);
+      height: calc(var(--phone-layout-icon) * 2 / 3);
     }
   }
 
@@ -854,6 +876,19 @@ html[data-phone-column] {
     padding-top: 0;
     padding-right: var(--phone-layout-strip);
     padding-bottom: var(--bb-content-bottom-inset, 0px);
+  }
+
+  /*
+   * A page with a message box keeps that room inside, below the box, as BB's
+   * own 1rem, so the box's edge and shadow fall over it instead of being cut
+   * at the page's foot.
+   */
+  [data-testid="app-layout-content-shell"]:has([data-scroll-footer]) {
+    padding-bottom: 0;
+  }
+
+  [data-scroll-footer] > div > div:last-child {
+    padding-bottom: max(1rem, var(--bb-content-bottom-inset, 0px));
   }
 
   /*
@@ -1046,19 +1081,20 @@ html[data-phone-column] {
 
   /*
    * While the keyboard is up, as layout.ts tells, only the strip's main
-   * action, Send and Attach files stay, above it, and the message box shows
-   * BB's Stop run while the agent works. A thread's header stays laid out,
-   * unseen, as the strip reads its buttons there.
+   * action, Send, Attach files and, while the agent works, Stop run stay,
+   * above it: the capsule keeps only its foot, where Stop run sits. A
+   * thread's header stays laid out, unseen, as the strip reads its buttons
+   * there.
    */
-  &[data-phone-keyboard] [data-phone-strip] [data-strip-slot]:is([data-strip-slot="top"], [data-strip-slot="capsule"]) {
+  &[data-phone-keyboard] [data-phone-strip] :is(
+      [data-strip-slot="top"],
+      [data-strip-slot="capsule"]:not(:has(button[aria-label="Stop run"]))
+    ) {
     display: none;
   }
 
-  &[data-phone-keyboard]
-    :is([data-app-composer-role="primary"] > [data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
-    form[data-promptbox]
-    [data-promptbox-submit-group]:has(button[aria-label="Stop run"]) {
-    display: flex;
+  &[data-phone-keyboard] [data-phone-strip] [data-strip-slot="capsule"] {
+    height: calc(var(--phone-layout-button) + 2 * var(--phone-layout-capsule-padding));
   }
 
   @container style(--phone-layout-keyboard: 1) {
