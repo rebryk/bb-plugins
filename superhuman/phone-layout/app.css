@@ -548,9 +548,13 @@ html[data-phone-column] {
    * scales up, as on an open foldable on its side, it is scaled back down.
    */
   --phone-layout-axis: max(47.5px, env(safe-area-inset-right, 0px) / 2) / var(--phone-layout-zoom, 1);
-  --phone-layout-strip: calc(2 * var(--phone-layout-axis));
   --phone-layout-circle: calc(var(--spacing, 0.25rem) * 12 / var(--phone-layout-zoom, 1));
   --phone-layout-circle-edge: calc(var(--phone-layout-axis) - var(--phone-layout-circle) / 2);
+  /*
+   * The strip's side of the screen, up to its circles, or the safe area if
+   * that is wider: a page keeps its own padding from there.
+   */
+  --phone-layout-strip: max(env(safe-area-inset-right, 0px), var(--phone-layout-circle-edge) + var(--phone-layout-circle));
   --phone-layout-capsule-padding: calc(2px / var(--phone-layout-zoom, 1));
   --phone-layout-group-gap: calc(var(--spacing, 0.25rem) * 3 / var(--phone-layout-zoom, 1));
   --phone-layout-icon: calc(var(--spacing, 0.25rem) * 6 / var(--phone-layout-zoom, 1));
@@ -948,8 +952,7 @@ html[data-phone-column] {
       aside > * > [data-testid="thread-secondary-panel-top-chrome"]:is(*, .superhuman-pad.superhuman-pad) {
         --phone-layout-button-size: calc(var(--phone-layout-circle) - 2 * var(--phone-layout-capsule-padding));
         height: var(--phone-layout-circle);
-        margin: var(--phone-layout-group-gap)
-          calc(var(--phone-layout-circle-edge) + var(--phone-layout-circle) + var(--phone-layout-group-gap) - var(--phone-layout-strip))
+        margin: var(--phone-layout-group-gap) var(--phone-layout-group-gap)
           max(var(--phone-layout-card-inset), var(--bb-safe-area-bottom, env(safe-area-inset-bottom, 0px)))
           var(--phone-layout-card-inset);
         padding: 0 var(--phone-layout-capsule-padding);
@@ -976,8 +979,7 @@ html[data-phone-column] {
      */
     header:has(> [data-testid="app-page-header-content-row"]):not(:has([data-thread-header-workflow-actions])) {
       height: var(--phone-layout-circle);
-      margin: 0
-        calc(var(--phone-layout-circle-edge) + var(--phone-layout-circle) + var(--phone-layout-group-gap) - var(--phone-layout-strip))
+      margin: 0 var(--phone-layout-group-gap)
         max(0px, calc(var(--phone-layout-card-inset) - var(--bb-content-bottom-inset, 0px)))
         var(--phone-layout-card-inset);
       padding: 0 calc(var(--spacing, 0.25rem) * 4);
