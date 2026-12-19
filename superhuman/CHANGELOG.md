@@ -3,6 +3,13 @@
 Newest version first. [Releases](../README.md#releases) explains when a change
 gets a new version. Each version is tagged `superhuman/v<version>`.
 
+## 0.1.37 (2026-12-19)
+
+- On a near-square touch screen, a page and the right panel end at the strip's
+  circles and keep only their own padding there, so a thread's messages and
+  message box stand as far from the strip as from the screen's left edge.
+  They used to leave a wide empty band before the strip.
+
 ## 0.1.36 (2026-12-18)
 
 - A tap on Snooze's moon in a thread's header hides the thread until tomorrow
