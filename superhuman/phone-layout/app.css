@@ -550,8 +550,11 @@ html[data-phone-column] {
   --phone-layout-axis: max(47.5px, env(safe-area-inset-right, 0px) / 2) / var(--phone-layout-zoom, 1);
   --phone-layout-circle: calc(var(--spacing, 0.25rem) * 12 / var(--phone-layout-zoom, 1));
   --phone-layout-circle-edge: calc(var(--phone-layout-axis) - var(--phone-layout-circle) / 2);
-  /* The strip's side of the screen, up to its circles: a page keeps its own padding from there. */
-  --phone-layout-strip: calc(var(--phone-layout-circle-edge) + var(--phone-layout-circle));
+  /*
+   * The strip's side of the screen, up to its circles, or the safe area if
+   * that is wider: a page keeps its own padding from there.
+   */
+  --phone-layout-strip: max(env(safe-area-inset-right, 0px), var(--phone-layout-circle-edge) + var(--phone-layout-circle));
   --phone-layout-capsule-padding: calc(2px / var(--phone-layout-zoom, 1));
   --phone-layout-group-gap: calc(var(--spacing, 0.25rem) * 3 / var(--phone-layout-zoom, 1));
   --phone-layout-icon: calc(var(--spacing, 0.25rem) * 6 / var(--phone-layout-zoom, 1));
