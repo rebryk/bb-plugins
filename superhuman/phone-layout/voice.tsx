@@ -28,6 +28,13 @@ const START_MS = 15000;
 
 type Phase = "idle" | "starting" | "recording" | "sending";
 
+// Where a recording started, a message box or a question: its sends and
+// cancels stay there. With a tap that came before BB's recording started,
+// which sends it once it has, it outlives a strip that comes back, as after
+// the phone turns.
+const recordingIn: { current: HTMLElement | null } = { current: null };
+const sendOnStart = { current: false };
+
 // Whether the box shows, kept until a long press switches it.
 let typingMode = (() => {
   try {
@@ -84,11 +91,7 @@ export function VoiceButton() {
   const [phase, setPhaseState] = useState<Phase>("idle");
   const [typing, setTypingState] = useState(typingMode);
   const current = useRef<Phase>("idle");
-  // A tap that came before BB's recording started sends it once it has.
-  const sendOnStart = useRef(false);
   const startedAt = useRef(0);
-  // Where a recording started, a message box or a question: its sends and cancels stay there.
-  const recordingIn = useRef<HTMLElement | null>(null);
   const focusFrame = useRef(0);
 
   const setPhase = (next: Phase) => {
@@ -185,6 +188,9 @@ export function VoiceButton() {
     tap(window);
     const phase = current.current;
     if (phase === "idle") {
+      // A start that failed while the strip was away leaves nothing behind.
+      recordingIn.current = null;
+      sendOnStart.current = false;
       // None while BB sends, or where it can't record.
       const mic = control(START);
       if (!mic) return;
