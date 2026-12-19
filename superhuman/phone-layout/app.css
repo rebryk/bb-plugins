@@ -13,18 +13,27 @@ html[data-phone-layout] {
   --phone-layout-button-gap: calc(var(--spacing, 0.25rem) * 0.5);
 
   /*
-   * The bars float as cards in the shape of a thread's message box: as far
-   * from the screen's sides, as round, with its border and shadow, and as
-   * tall as the box is while it shows one line. Their buttons take the size
-   * of the box's own, 40px, and sit as far from a card's sides as from its
-   * top and bottom; a title starts where the box's text does. A card keeps
-   * the box's distance from the screen's bottom, or the room for the home
-   * indicator if that is more: BB's app reports that room in
-   * --bb-safe-area-bottom, a browser in env(). A theme that shapes the message
-   * box its own way sets --phone-layout-card-radius and
-   * --phone-layout-card-text-inset to match, as San Francisco does.
+   * The bars float as capsules with the glass shadow of a thread's message
+   * box: as far from the screen's sides, and as tall as the box is while it
+   * shows one line. Their buttons take the size of the box's own, 40px, and sit as far
+   * from a card's sides as from its top and bottom; a title starts where the
+   * box's text does. A card keeps the box's distance from the screen's
+   * bottom, or the room for the home indicator if that is more: BB's app
+   * reports that room in --bb-safe-area-bottom, a browser in env(). A theme
+   * that starts the box's text elsewhere sets --phone-layout-card-text-inset
+   * to match, as San Francisco does.
    */
   --phone-layout-card-height: calc(var(--spacing, 0.25rem) * 12 + 2px);
+  --phone-layout-card-radius: calc(var(--phone-layout-card-height) / 2);
+  --phone-layout-glass: color-mix(in srgb, var(--background) 70%, transparent);
+  --phone-layout-glass-blur: blur(24px) saturate(180%);
+  --phone-layout-glass-icon: color-mix(in srgb, var(--foreground) 78%, transparent);
+  /* Its shadow ends within the card's 16px from the page's foot, which cuts off anything further. */
+  --phone-layout-glass-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--foreground) 5%, transparent),
+    inset 0 0.5px 0 color-mix(in srgb, #fff 40%, transparent),
+    0 2px 12px rgb(0 0 0 / 0.08),
+    0 1px 2px rgb(0 0 0 / 0.06);
   --phone-layout-card-button-size: calc(var(--spacing, 0.25rem) * 10);
   --phone-layout-card-inset: calc(var(--spacing, 0.25rem) * 4);
   --phone-layout-card-bottom: max(
@@ -158,10 +167,10 @@ html[data-phone-layout] {
         position: absolute;
         inset: auto var(--phone-layout-card-inset) 0;
         height: var(--phone-layout-card-height);
-        border: 1px solid var(--border);
-        border-radius: var(--phone-layout-card-radius, calc(var(--radius) + 4px));
+        border: 1px solid transparent;
+        border-radius: var(--phone-layout-card-radius);
         background-color: var(--background);
-        box-shadow: var(--shadow-lift);
+        box-shadow: var(--phone-layout-glass-shadow);
       }
 
       &::after {
@@ -408,10 +417,10 @@ html[data-phone-layout] {
     height: var(--phone-layout-card-height);
     margin: 0 var(--phone-layout-card-inset) var(--phone-layout-card-bottom);
     padding: 0 var(--phone-layout-card-padding);
-    border: 1px solid var(--border);
-    border-radius: var(--phone-layout-card-radius, calc(var(--radius) + 4px));
+    border: 1px solid transparent;
+    border-radius: var(--phone-layout-card-radius);
     background-color: var(--background);
-    box-shadow: var(--shadow-lift);
+    box-shadow: var(--phone-layout-glass-shadow);
   }
 
   :is(
@@ -419,6 +428,37 @@ html[data-phone-layout] {
     [data-testid="secondary-panel-shelf"] aside > * > [data-testid="thread-secondary-panel-top-chrome"]
   ) > [data-testid="app-page-header-content-row"] {
     height: 100%;
+  }
+
+  /*
+   * The message box, a thread's or the home page's, is a glass capsule while
+   * it shows one line and keeps the ends' radius as it grows, as on iOS. Its
+   * buttons are round, Send and Stop run filled circles, and Send, a voice
+   * message's too, here, in the strip and in any other box, has iOS's up
+   * arrow instead of BB's arrow that turns down and left.
+   */
+  :is([data-app-composer-role="primary"] > [data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
+    form[data-promptbox] {
+    border-color: transparent;
+    border-radius: var(--phone-layout-card-radius);
+    background-color: var(--phone-layout-glass);
+    -webkit-backdrop-filter: var(--phone-layout-glass-blur);
+    backdrop-filter: var(--phone-layout-glass-blur);
+    box-shadow: var(--phone-layout-glass-shadow);
+
+    [data-promptbox-action-row] button {
+      border-radius: 999px;
+    }
+  }
+
+  :is(form[data-promptbox] button, [data-strip-slot="send"] button) svg[data-icon="CornerDownLeft"] {
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 7-7 7 7M12 19V5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+
+    > * {
+      visibility: hidden;
+    }
   }
 
   /* The panel's card keeps clear of what ends above it, such as BB's row of terminal keys. */
@@ -506,6 +546,29 @@ html[data-phone-layout] {
     }
   }
 
+  /*
+   * BB's sheets, such as Snooze's times or a thread's menu, float as cards as
+   * far from the screen's sides and foot as the bars, clear of a side's
+   * cutout, round all over. The sheet keeps the room below the card, unseen,
+   * so it still slides wholly out of sight as it closes.
+   */
+  [data-persistent-drawer-content] {
+    left: max(var(--phone-layout-card-inset), env(safe-area-inset-left, 0px));
+    right: max(var(--phone-layout-card-inset), env(safe-area-inset-right, 0px));
+    padding-bottom: calc(var(--phone-layout-card-bottom) + var(--spacing, 0.25rem) * 2);
+    border: 0;
+    clip-path: inset(0 0 var(--phone-layout-card-bottom) round var(--phone-layout-card-radius));
+
+    /* A list's rows, such as Snooze's times, are pills clear of the card's round edge. */
+    [cmdk-list] {
+      padding: calc(var(--spacing, 0.25rem) * 2);
+    }
+
+    [cmdk-item] {
+      border-radius: 999px;
+    }
+  }
+
   /* The counts of running servers and shared ports below the home page's box: not on a phone. */
   [data-testid="root-compose-compact-home"]
     [data-bb-plugin]:has(> div > button[aria-label*=" shared on "], > div > button[aria-label$=" running"]) {
@@ -558,14 +621,6 @@ html[data-phone-column] {
   --phone-layout-capsule-padding: calc(2px / var(--phone-layout-zoom, 1));
   --phone-layout-group-gap: calc(var(--spacing, 0.25rem) * 3 / var(--phone-layout-zoom, 1));
   --phone-layout-icon: calc(var(--spacing, 0.25rem) * 6 / var(--phone-layout-zoom, 1));
-  --phone-layout-glass: color-mix(in srgb, var(--background) 70%, transparent);
-  --phone-layout-glass-blur: blur(24px) saturate(180%);
-  --phone-layout-glass-icon: color-mix(in srgb, var(--foreground) 78%, transparent);
-  --phone-layout-glass-shadow:
-    0 0 0 0.5px color-mix(in srgb, var(--foreground) 5%, transparent),
-    inset 0 0.5px 0 color-mix(in srgb, #fff 40%, transparent),
-    0 4px 16px rgb(0 0 0 / 0.08),
-    0 1px 2px rgb(0 0 0 / 0.06);
 
   /* ---------- The strip ---------- */
 
@@ -644,6 +699,17 @@ html[data-phone-column] {
     background-color: var(--foreground);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+
+  /* Stop run, in the capsule, is a filled circle too, around a square. */
+  [data-phone-strip] button[aria-label="Stop run"] {
+    color: var(--background);
+    background-color: var(--foreground);
+
+    > svg {
+      width: calc(var(--phone-layout-icon) * 2 / 3);
+      height: calc(var(--phone-layout-icon) * 2 / 3);
+    }
   }
 
   /* The microphone turns red while it records. */
@@ -814,6 +880,22 @@ html[data-phone-column] {
   }
 
   /*
+   * A page with a message box, unless BB splits the screen, keeps that room
+   * inside, below the box, with BB's own, so the box's edge and shadow fall
+   * over it instead of being cut at the page's foot.
+   */
+  [data-testid="app-layout-content-shell"]:has([data-scroll-footer]):not(:has([data-split-pane-id][data-focused])) {
+    --phone-layout-page-foot: var(--bb-content-bottom-inset, 0px);
+    padding-bottom: 0;
+  }
+
+  [data-scroll-footer] > div > div:last-child {
+    padding-bottom: calc(
+      max(0px, 1rem - var(--bb-content-bottom-inset, 0px)) + var(--phone-layout-page-foot, 0px)
+    );
+  }
+
+  /*
    * A thread's header goes, its buttons in the strip. It stays laid out,
    * unseen, so a menu that drops from one of its buttons has a place to
    * drop from.
@@ -840,14 +922,15 @@ html[data-phone-column] {
    * voice messages record without it. Everything around it stays, such as
    * an agent's question, a new thread's project, or a sent or queued
    * message being edited, which BB renders as another, secondary box. BB's
-   * own microphone, Send and Stop run go: the strip has them.
+   * own microphone, Send, Stop run and recording buttons go: the strip has
+   * them; the recording's waveform stays.
    */
   &:not([data-phone-compose])
     :is([data-app-composer-role="primary"] > [data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
     form[data-promptbox]:not(:has([data-promptbox-failed-voice-recordings])),
   :is([data-app-composer-role="primary"] > [data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
     form[data-promptbox]
-    :is(:where(button)[aria-label="Start voice input"], [data-promptbox-submit-group]) {
+    :is(:where(button)[aria-label="Start voice input"], [data-promptbox-submit-group], [data-promptbox-voice-controls] button) {
     display: none;
   }
 
@@ -1002,19 +1085,20 @@ html[data-phone-column] {
 
   /*
    * While the keyboard is up, as layout.ts tells, only the strip's main
-   * action, Send and Attach files stay, above it, and the message box shows
-   * BB's Stop run while the agent works. A thread's header stays laid out,
-   * unseen, as the strip reads its buttons there.
+   * action, Send, Attach files and, while the agent works, Stop run stay,
+   * above it: the capsule keeps only Stop run, as a circle. A thread's header
+   * stays laid out, unseen, as the strip reads its buttons there.
    */
-  &[data-phone-keyboard] [data-phone-strip] [data-strip-slot]:is([data-strip-slot="top"], [data-strip-slot="capsule"]) {
+  &[data-phone-keyboard] [data-phone-strip] :is(
+      [data-strip-slot="top"],
+      [data-strip-slot="capsule"]:not(:has(button[aria-label="Stop run"])),
+      [data-strip-slot="capsule"] button:not([aria-label="Stop run"])
+    ) {
     display: none;
   }
 
-  &[data-phone-keyboard]
-    :is([data-app-composer-role="primary"] > [data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
-    form[data-promptbox]
-    [data-promptbox-submit-group]:has(button[aria-label="Stop run"]) {
-    display: flex;
+  &[data-phone-keyboard] [data-phone-strip] [data-strip-slot="capsule"] {
+    height: var(--phone-layout-circle);
   }
 
   @container style(--phone-layout-keyboard: 1) {
