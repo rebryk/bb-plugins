@@ -431,9 +431,10 @@ html[data-phone-layout] {
 
   /*
    * The message box, a thread's or the home page's, is a glass capsule while
-   * it shows one line and keeps its round ends as it grows. Its buttons are
-   * round, Send and Stop run filled circles, and Send has iOS's up arrow
-   * instead of BB's arrow that turns down and left, in the strip too.
+   * it shows one line and keeps the ends' radius as it grows, as on iOS. Its
+   * buttons are round, Send and Stop run filled circles, and Send, here, in
+   * the strip and in any other box, has iOS's up arrow instead of BB's arrow
+   * that turns down and left.
    */
   :is([data-app-composer-role="primary"] > [data-follow-up-composer-anchor], [data-testid="root-compose-compact-home"])
     form[data-promptbox] {
@@ -444,7 +445,7 @@ html[data-phone-layout] {
     backdrop-filter: var(--phone-layout-glass-blur);
     box-shadow: var(--phone-layout-glass-shadow);
 
-    :is([data-promptbox-action-row], [data-promptbox-voice-controls]) button {
+    [data-promptbox-action-row] button {
       border-radius: 999px;
     }
   }
