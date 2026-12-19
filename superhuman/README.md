@@ -75,11 +75,12 @@ starts a voice message, another tap sends it, and Cancel takes Attach files'
 place meanwhile. A voice message that fails shows the box, to send it again.
 While an agent's question has its Other… field open, the words go into that
 field instead. A long press shows the box for typing, and it stays until another
-long press hides it, after a reload too. Files you attach wait in the box, shown
-or not, and go with the next voice message. While the box holds something, Send
-stands above the microphone and sends it without one, on the first tap while
-the keyboard is open. A long press on a button that stands in for one of BB's
-works as a right click on BB's. The home page's strip ends with the same
+long press hides it, after a reload too; while it records, it shows only the
+waveform. Files you attach wait in the box, shown or not, and go with the next
+voice message. While the box holds something, Send stands above the microphone
+and sends it without one, on the first tap while the keyboard is open. A long
+press on a button that stands in for one of BB's works as a right click on
+BB's. The home page's strip ends with the same
 buttons, for a new thread. New thread moves to the thread's menu.
 The right panel's tabs stay a row, a glass bar at its foot, and the strip holds
 Hide right panel and New tab. The thread list's footer, with the plan limits,

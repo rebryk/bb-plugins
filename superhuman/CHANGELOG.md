@@ -7,8 +7,12 @@ gets a new version. Each version is tagged `superhuman/v<version>`.
 
 - On a phone, the message box is a glass capsule and the bars are capsules,
   as on iOS, in place of rounded rectangles, whatever the palette. The box's
-  buttons are round, Send shows an up arrow in place of BB's return arrow, and
-  in the strip of a near-square screen Stop is a filled circle like Send.
+  buttons are round, Send, a voice message's too, shows an up arrow in place of
+  BB's return arrow, and in the strip of a near-square screen Stop is a filled
+  circle like Send.
+- On a near-square touch screen, a message box that records a voice message
+  shows only its waveform, without its own Cancel, Stop, and Send: the strip's
+  Cancel and microphone end the recording.
 
 ## 0.1.37 (2026-12-19)
 
